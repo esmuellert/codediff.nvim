@@ -84,12 +84,27 @@ function M.create_tree_data(status_result, git_root, base_revision, is_dir_mode,
   end
 end
 
+-- Directories with the same basename can appear under different parents or groups,
+-- so key collapsed state by group + full repo-relative dir_path.
+local function state_key(node)
+  if not node.data then
+    return nil
+  end
+  if node.data.type == "directory" then
+    local group = node.data.group or ""
+    return "dir:" .. group .. ":" .. (node.data.dir_path or node.data.name or "")
+  elseif node.data.type == "group" then
+    return "group:" .. (node.data.name or "")
+  end
+  return nil
+end
+
 local function walk_collapsible(tree, visit)
   local function walk(node)
-    if not node.data or node.data.type ~= "group" and node.data.type ~= "directory" then
+    if not node.data or (node.data.type ~= "group" and node.data.type ~= "directory") then
       return
     end
-    local key = node.data.path or node.data.name
+    local key = state_key(node)
     if key then
       visit(node, key)
     end
@@ -150,5 +165,9 @@ function M.get_all_files(tree)
   end
   return files
 end
+
+M._test = {
+  state_key = state_key,
+}
 
 return M
