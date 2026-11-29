@@ -30,8 +30,8 @@ end
 --- to keep the two panes visually identical, which does not apply to one pane.
 --- @param win number
 local function apply_pane_options(win)
-  vim.wo[win].cursorline = true
-  vim.wo[win].wrap = false
+  vim.wo[win][0].cursorline = true
+  vim.wo[win][0].wrap = false
 end
 
 --- Reapply-keymaps callback stored on the session.

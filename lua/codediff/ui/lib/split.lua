@@ -48,7 +48,7 @@ function Split:_apply_win_options()
   end
   for k, v in pairs(self._win_options) do
     pcall(function()
-      vim.wo[self.winid][k] = v
+      vim.wo[self.winid][0][k] = v
     end)
   end
 end
