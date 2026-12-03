@@ -290,6 +290,7 @@ Setup entry point:
       width = 40,
       height = 15,
       auto_refresh = true,  -- Native file watching with polling fallback
+      open_on_empty = false,
       auto_open_on_cursor = false,
       indent_markers = true,
       icons = {
@@ -301,7 +302,7 @@ Setup entry point:
       file_filter = {
         ignore = { ".git/**", ".jj/**" },
       },
-      untracked = "all",  -- "all", "normal" (collapse dirs), or "no" (skip untracked; use for huge work trees like GIT_WORK_TREE=$HOME, #389)
+      untracked = "all",
       status_right_margin = 1,
       line_stats = {
         enabled = false,

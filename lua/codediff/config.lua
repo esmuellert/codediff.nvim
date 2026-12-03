@@ -60,6 +60,7 @@ M.defaults = {
     width = 40, -- Width when position is "left" (columns)
     height = 15, -- Height when position is "bottom" (lines)
     auto_refresh = true, -- Native explorer refresh with polling fallback
+    open_on_empty = false, -- When true, open the explorer even when the working tree is clean
     view_mode = "list", -- "list" (flat file list) or "tree" (directory tree)
     indent_markers = true, -- Show indent markers in tree view (│, ├, └)
     initial_focus = "explorer", -- Initial focus: "explorer", "original", or "modified"

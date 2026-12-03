@@ -135,8 +135,14 @@ function M.create(data, tabpage, width)
       end
       explorer.on_file_select(initial_file.data)
     end)
+  elseif data.git_root and options.open_on_empty then
+    -- Empty git explorer (open_on_empty): show welcome banner instead of blank panes
+    vim.schedule(function()
+      if lifecycle.get_panel_view(tabpage) == explorer then
+        explorer.on_file_select(nil)
+      end
+    end)
   end
-
   vim.api.nvim_create_autocmd("WinResized", {
     callback = function()
       for _, win in ipairs(vim.v.event.windows or {}) do

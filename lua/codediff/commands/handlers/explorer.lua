@@ -5,6 +5,7 @@ local git = require("codediff.core.git")
 local view = require("codediff.ui.view")
 local path = require("codediff.core.path")
 local parse = require("codediff.commands.parse")
+local config = require("codediff.config")
 
 function M.run(revision, revision2, global_opts, pathspec)
   local current_file = vim.api.nvim_buf_get_name(0)
@@ -26,7 +27,9 @@ function M.run(revision, revision2, global_opts, pathspec)
 
         -- Check if there are any changes (including conflicts)
         local has_conflicts = status_result.conflicts and #status_result.conflicts > 0
-        if #status_result.unstaged == 0 and #status_result.staged == 0 and not has_conflicts then
+        local is_empty = #status_result.unstaged == 0 and #status_result.staged == 0 and not has_conflicts
+        -- Keep empty explorer open when open_on_empty is enabled
+        if is_empty and not config.options.explorer.open_on_empty then
           vim.notify("No changes to show", vim.log.levels.INFO)
           return
         end

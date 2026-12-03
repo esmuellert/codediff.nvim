@@ -5,6 +5,7 @@ local git = require("codediff.core.git")
 local view = require("codediff.ui.view")
 local path = require("codediff.core.path")
 local parse = require("codediff.commands.parse")
+local config = require("codediff.config")
 
 -- Handle explorer for staged-only view (--staged / --cached flag).
 -- Matches diffview.nvim's `--staged`: compare the index against the given
@@ -36,7 +37,7 @@ function M.run(revision, global_opts, pathspec)
             return
           end
 
-          if #status_result.staged == 0 then
+          if #status_result.staged == 0 and not config.options.explorer.open_on_empty then
             vim.notify("No staged changes to show", vim.log.levels.INFO)
             return
           end
