@@ -6,6 +6,7 @@
 -- modern signature on 0.11+ and the legacy signature on older versions.
 local M = {}
 
+local has_010 = vim.fn.has("nvim-0.10") == 1
 local has_011 = vim.fn.has("nvim-0.11") == 1
 
 --- vim.str_byteindex with UTF-16 indexing.
@@ -44,6 +45,22 @@ function M.lsp_request(client, method, params, handler)
     return client:request(method, params, handler)
   end
   return client.request(method, params, handler)
+end
+
+--- Set a window-local option without mutating the global default.
+--- Neovim 0.10+: vim.wo[win][0][opt] = val
+--- Neovim <0.10: vim.api.nvim_win_call(win, function() vim.opt_local[opt] = val end)
+--- @param win integer
+--- @param opt string
+--- @param val any
+function M.set_win_local(win, opt, val)
+  if has_010 then
+    vim.wo[win][0][opt] = val
+    return
+  end
+  vim.api.nvim_win_call(win, function()
+    vim.opt_local[opt] = val
+  end)
 end
 
 return M

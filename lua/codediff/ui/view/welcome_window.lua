@@ -1,3 +1,5 @@
+local compat = require("codediff.core.compat")
+
 local M = {}
 
 local welcome = require("codediff.ui.welcome")
@@ -5,17 +7,13 @@ local welcome = require("codediff.ui.welcome")
 local option_names = {
   "number",
   "relativenumber",
-  "signcolumn",
   "foldcolumn",
-  "statuscolumn",
 }
 
 local welcome_opts = {
   number = false,
   relativenumber = false,
-  signcolumn = "no",
   foldcolumn = "0",
-  statuscolumn = " ",
 }
 
 local function is_valid_window(winid)
@@ -32,7 +30,7 @@ end
 
 local function apply_opts(winid, opts)
   for name, value in pairs(opts) do
-    vim.wo[winid][name] = value
+    compat.set_win_local(winid, name, value)
   end
 end
 

@@ -1,44 +1,36 @@
 # codediff.nvim
 
-[![Downloads](https://img.shields.io/github/downloads/esmuellert/vscode-diff.nvim/total?label=⬇%20downloads&color=blue)](https://github.com/esmuellert/vscode-diff.nvim/releases)
+**Keep the agent running. Review changes as they land.**
 
-A Neovim plugin that provides VSCode-style diff rendering with two-tier highlighting, supporting both side-by-side and inline (unified) layouts.
+CodeDiff is a live code review workspace for Neovim with VSCode style diffs, built for human-in-the-loop AI development. Run any coding agent in the background while you inspect and navigate changes as they land.
 
-<div align="center">
-
-![VSCode-style diff view showing side-by-side comparison with two-tier highlighting](https://github.com/user-attachments/assets/473ae319-40ac-40e4-958b-a0f2525d1f94)
-
-</div>
+CodeDiff stays synchronized with a changing repository, so review can continue as the code evolves. From the same workspace, you can stage or discard changes, review branches and pull requests, browse history, and resolve merge conflicts.
 
 <div align="center">
 
-https://github.com/user-attachments/assets/64c41f01-dffe-4318-bce4-16eec8de356e
-
-**Demo: Quick walkthrough of diff features**
+https://github.com/user-attachments/assets/3c66a26d-5ff9-4dac-8035-a2f2b7bd2308
 
 </div>
 
 ## Features
 
-- **Two-tier highlighting system**:
-  - Light backgrounds for entire modified lines (green for insertions, red for deletions)
-  - Deep/dark character-level highlights showing exact changes within lines
-- **Side-by-side diff view** in a new tab with synchronized scrolling
-- **Inline (unified) diff view** — single-window layout with deleted lines as virtual overlays, with treesitter syntax highlighting
-- **Toggle layout** — switch between side-by-side and inline layout at runtime with `t`
-- **Git integration**: Compare between any git revision (HEAD, commits, branches, tags)
-- **Same implementation as VSCode's diff engine**, providing identical visual highlighting for most scenarios
-- **Fast C-based diff computation** using FFI with **multi-core parallelization** (OpenMP)
-- **Async git operations** - non-blocking file retrieval from git
-- **Moved code detection** — identifies blocks of code that moved within a file, with visual indicators (highlights, signs, annotations) matching VSCode's experimental `showMoves` feature (opt-in)
+- **Live review:** Changes appear as they land while any coding agent works in the background.
+- **VSCode style diffs:** Review side-by-side or inline changes with line- and character-level highlighting.
+- **Human control:** Inspect, stage, unstage, or discard files and hunks from one review workspace.
+- **Complete workflows:** Review local changes, staged changes, revisions, pull requests, and history.
+- **Focused navigation:** Move between files and hunks, fold unchanged code, and track moved blocks.
+- **Conflict resolution:** Resolve merge conflicts per block or across the whole file.
+- **Editor-native context:** Keep Tree-sitter syntax highlighting in revision buffers.
 
 ## Installation
 
 ### Prerequisites
 
-- Neovim >= 0.7.0 (for Lua FFI support; 0.10+ recommended for vim.system)
-- Git (for git diff features)
-- `curl` or `wget` (for automatic binary download)
+- Neovim 0.7 or newer; 0.10 or newer is recommended
+- Git for repository workflows
+- `curl` or `wget` on Unix, or PowerShell on Windows, for automatic downloads
+- A Nerd Font is optional for the default Explorer folder icons
+
 **No compiler required!** The plugin automatically downloads pre-built binaries from GitHub releases.
 
 ### Using lazy.nvim
@@ -51,9 +43,87 @@ https://github.com/user-attachments/assets/64c41f01-dffe-4318-bce4-16eec8de356e
 }
 ```
 
-> **Note:** The plugin automatically adapts to your colorscheme's background (dark/light). It uses `DiffAdd` and `DiffDelete` for line-level diffs, and auto-adjusts brightness for character-level highlights (1.4x brighter for dark themes, 0.92x darker for light themes). See [Highlight Groups](#highlight-groups) for customization.
+### Automatic installation
 
-**With custom configuration:**
+CodeDiff automatically downloads the matching diff library on first use and after plugin updates. No build step is required.
+
+To install it explicitly or force a reinstall when troubleshooting:
+
+```vim
+" Install or update the diff library
+:CodeDiff install
+
+" Force reinstall
+:CodeDiff install!
+```
+
+### Manual Installation
+
+To install without a plugin manager, follow these steps. The example uses a Unix-style path; on Windows, choose a local directory and use that path in both the clone command and the runtime path setting.
+
+1. **Clone the repository:**
+```bash
+git clone https://github.com/esmuellert/codediff.nvim ~/.local/share/nvim/codediff.nvim
+```
+
+2. **Add to your Neovim runtime path in `init.lua`:**
+```lua
+vim.opt.rtp:append("~/.local/share/nvim/codediff.nvim")
+```
+
+3. **Restart Neovim and use `:CodeDiff`.**
+
+The diff library is still downloaded automatically on first use, even without a plugin manager.
+
+#### Optional: manually install the diff library
+
+If automatic downloads are unavailable, or you prefer to build the diff library yourself, use one of the options below.
+
+Place the library in the plugin root directory using one of these filenames:
+- `libvscode_diff.so` or `libvscode_diff_<version>.so` (Linux/BSD)
+- `libvscode_diff.dylib` or `libvscode_diff_<version>.dylib` (macOS)
+- `libvscode_diff.dll` or `libvscode_diff_<version>.dll` (Windows)
+
+**Option A: Download from GitHub releases** (recommended)
+
+1. Choose the [release](https://github.com/esmuellert/codediff.nvim/releases) matching your installed plugin version.
+2. Download the binary for your operating system and Neovim's CPU architecture.
+3. Place it in the plugin root directory and rename it using one of the filenames listed above.
+
+If no pre-built binary is available for your platform, use Option B.
+
+**Linux users**: If `libgomp.so.1` is unavailable to Neovim, also download `libgomp_linux_{arch}_{version}.so.1` from the same release for the same architecture and rename it to `libgomp.so.1` in the plugin root directory.
+
+**Option B: Build from source**
+
+Build requirements: a C11 compiler. CMake 3.15 or newer is optional for the developer build.
+
+Run the following commands from the plugin root directory. For the Unix example above, first run `cd ~/.local/share/nvim/codediff.nvim`.
+
+Using build scripts (no CMake required):
+```bash
+# Linux/macOS/BSD
+./build.sh
+```
+
+```cmd
+REM Windows
+build.cmd
+```
+
+Or using CMake:
+```bash
+cmake -B build
+cmake --build build
+```
+
+Both methods automatically place the library in the plugin root directory.
+
+## Configuration
+
+<details>
+<summary><strong>Full configuration reference</strong></summary>
+
 ```lua
 {
   "esmuellert/codediff.nvim",
@@ -89,7 +159,7 @@ https://github.com/user-attachments/assets/64c41f01-dffe-4318-bce4-16eec8de356e
       filler_text = "╱",                   -- Repeated filler pattern; use "" for blank alignment rows
       disable_inlay_hints = true,         -- Disable inlay hints in diff windows for cleaner view
       max_computation_time_ms = 5000,     -- Maximum time for diff computation (VSCode default)
-      ignore_trim_whitespace = false,     -- Ignore leading/trailing whitespace changes (like diffopt+=iwhite)
+      ignore_trim_whitespace = false,     -- Ignore leading and trailing whitespace changes
       hide_merge_artifacts = false,       -- Hide merge tool temp files (*.orig, *.BACKUP.*, *.BASE.*, *.LOCAL.*, *.REMOTE.*)
       original_position = "left",         -- Position of original (old) content: "left" or "right"
       conflict_ours_position = "right",   -- Position of ours (:2) in conflict view: "left" or "right"
@@ -102,10 +172,11 @@ https://github.com/user-attachments/assets/64c41f01-dffe-4318-bce4-16eec8de356e
       jump_to_first_change = true,        -- Auto-scroll to first change when opening a diff: false to stay at same line
       highlight_added_deleted_files = false, -- Tint full contents of added, untracked, and deleted files
       highlight_priority = 100,           -- Priority for line-level diff highlights (increase to override LSP highlights)
+      gutter_signs = false,                -- Gutter +/- signs; see Gutter signs below
       compute_moves = false,              -- Detect moved code blocks (opt-in, matches VSCode experimental.showMoves)
       compact_context_lines = 3,          -- Number of context lines around hunks in compact mode
       compact_sync_folds = true,          -- Sync fold open/close across panes (mirrors Vim diff mode behavior)
-      compact = false,                    -- Open diffs in compact mode by default (fold unchanged regions; toggle with gc)
+      compact = false,                    -- Default compact preference for each CodeDiff session; toggle with gc
     },
 
     -- Explorer panel configuration
@@ -114,12 +185,12 @@ https://github.com/user-attachments/assets/64c41f01-dffe-4318-bce4-16eec8de356e
       hidden = false,  -- Initial visibility state
       width = 40,         -- Width when position is "left" (columns)
       height = 15,        -- Height when position is "bottom" (lines)
-      auto_refresh = true,  -- Auto-refresh file list on focus / git index changes (set false to avoid lag in huge repos; R still refreshes manually)
+      auto_refresh = true,  -- Native file watching with polling fallback (R still refreshes manually)
       indent_markers = true,  -- Show indent markers in tree view (│, ├, └)
       initial_focus = "explorer",  -- Initial focus: "explorer", "original", or "modified"
       icons = {
-        folder_closed = "",  -- Nerd Font folder icon (customize as needed)
-        folder_open = "",    -- Nerd Font folder-open icon
+        folder_closed = "\u{e5ff}", -- Nerd Font folder icon
+        folder_open = "\u{e5fe}",   -- Nerd Font open-folder icon
       },
       view_mode = "list",    -- "list" or "tree"
       flatten_dirs = true,   -- Flatten single-child directory chains in tree view
@@ -185,7 +256,7 @@ https://github.com/user-attachments/assets/64c41f01-dffe-4318-bce4-16eec8de356e
       },
       explorer = {
         select = "<CR>",    -- Open diff for selected file
-        hover = "K",        -- Show file diff preview
+        hover = "K",        -- Show full path
         refresh = "R",      -- Refresh git status
         toggle_view_mode = "i",  -- Toggle between 'list' and 'tree' views
         stage_all = "S",    -- Stage all files
@@ -220,7 +291,7 @@ https://github.com/user-attachments/assets/64c41f01-dffe-4318-bce4-16eec8de356e
       conflict = {
         accept_incoming = "<leader>ct",  -- Accept incoming (theirs/left) change
         accept_current = "<leader>co",   -- Accept current (ours/right) change
-        accept_both = "<leader>cb",      -- Accept both changes (incoming first)
+        accept_both = "<leader>cb",      -- Accept both changes
         discard = "<leader>cx",          -- Discard both, keep base
         -- Accept all (whole file) - uppercase versions
         accept_all_incoming = "<leader>cT",  -- Accept ALL incoming changes
@@ -237,38 +308,27 @@ https://github.com/user-attachments/assets/64c41f01-dffe-4318-bce4-16eec8de356e
 }
 ```
 
-#### Binding an action to more than one key
+</details>
 
-Any keymap accepts a list, and the action answers to every key in it:
+### Keymaps
+
+Each keymap action accepts a single key or a list of keys:
 
 ```lua
 keymaps = { view = { quit = { "q", "<Esc>" } } }
 ```
 
-Set a keymap to `false` (or `{}`) to switch it off.
+Set an action to `false` or `{}` to disable it. An explicitly configured mapping takes precedence over another action's default. If two explicitly configured actions use the same key, CodeDiff warns that only one can work.
 
-#### Reusing a key another action already uses
+### Explorer line statistics
 
-Assigning a key that is another action's default hands the key to the one you asked for. The action that shipped with it is left unmapped rather than binding over the top:
+Line statistics are disabled by default because they run additional Git queries. Set `explorer.line_stats.enabled = true` to show per-file counts and group totals in Explorer views for repository status and revision comparisons. Untracked files are counted only when `count_untracked = true`; untracked files larger than `max_untracked_bytes` are skipped.
 
-```lua
-keymaps = { view = { toggle_explorer = "<leader>e" } }
--- <leader>e  toggles the explorer, as asked
--- <leader>b  unmapped (toggle_explorer moved away from it)
--- focus_explorer  unmapped (it shipped with <leader>e and gave it up)
-```
+Files display `+12 -4`, or `bin` for binary files. Group headings display totals such as `Changes (3 · +42 -8)`. Folder and group `stats` values contain `files_changed`, `insertions`, `deletions`, `binary_files`, and `unavailable_files`.
 
-Assign `focus_explorer` a free key of your own if you want to keep it. Setting two actions to the same key yourself leaves the outcome undefined, and codediff warns when it sees it.
+### Explorer line formatters
 
-`diff.filler_text` accepts any non-empty text pattern and repeats it across filler rows. Set it to `""` to hide the decoration while preserving the rows that keep side-by-side and conflict panes aligned. Non-empty patterns use the `CodeDiffFiller` highlight group.
-
-Explorer line statistics are disabled by default because they require extra Git queries and consume space in the default 40-column Explorer. Set `explorer.line_stats.enabled = true` to show per-file Git numstat counts and group totals in status, one-revision, and two-revision modes. Untracked files have no stats unless `count_untracked = true`; files larger than `max_untracked_bytes` are not read (1 MiB by default).
-
-Files use `+12 -4` (`bin` for binary files), and group headings use `Changes (3 · +42 -8)`. Aggregate folder and group stats contain `files_changed`, `insertions`, `deletions`, `binary_files`, and `unavailable_files`.
-
-#### Explorer line formatters
-
-`explorer.formatters.file`, `folder`, and `group` replace the complete corresponding explorer row. Each callback receives row metadata and returns a layout:
+`explorer.formatters.file`, `folder`, and `group` replace the complete corresponding Explorer row. Each callback receives row metadata and returns a layout:
 
 ```lua
 {
@@ -287,7 +347,7 @@ Files use `+12 -4` (`bin` for binary files), and group headings use `Changes (3 
 }
 ```
 
-A region contains styled `segments`. A numeric `truncate_priority` makes it truncatable; lower priorities truncate first. Regions without a priority stay fixed unless all content cannot fit. The renderer measures display cells, truncates with `explorer.ellipsis` (default `…`), right-aligns `right`, and preserves `min_gap` when space permits. The built-in file formatter truncates the directory, filename, then stats while keeping status fixed. The ellipsis can contain multiple characters and is clipped display-width-aware when necessary.
+A layout contains `left` and `right` lists of regions and an optional `min_gap` (default `2`). Each region contains styled `segments`. A numeric `truncate_priority` makes the region truncatable; lower values truncate first, while regions without a priority remain fixed until necessary. The `right` side is right-aligned, and truncated text uses `explorer.ellipsis`.
 
 Each segment is `{ text = string, hl? = highlight }`. `hl` accepts a Neovim highlight group, a `#RGB`/`#RRGGBB` foreground color, or a highlight definition such as `{ fg = "#3fb950", bold = true }`. Omitted highlights use `Normal`; selected file rows retain their selection background.
 
@@ -315,357 +375,292 @@ require("codediff").setup({
 })
 ```
 
-The C library will be downloaded automatically on first use. No `build` step needed!
+### Gutter signs
 
-### Managing Library Installation
+Gutter signs are disabled by default and require Neovim 0.10 or newer. Enable them under `diff`:
 
-The plugin automatically manages the C library installation:
-
-**Automatic Updates:**
-- The library is automatically downloaded on first use
-- When you update the plugin to a new version, the library is automatically updated to match
-- No manual intervention required!
-
-**Manual Installation Commands:**
-```vim
-" Install/update the library manually
-:CodeDiff install
-
-" Force reinstall (useful for troubleshooting)
-:CodeDiff install!
-```
-
-**Version Management:**
-The installer reads the `VERSION` file to download the matching library version from GitHub releases. This ensures compatibility between the Lua code and C library.
-
-### Manual Installation
-
-If you prefer to install manually without a plugin manager:
-
-1. **Clone the repository:**
-```bash
-git clone https://github.com/esmuellert/codediff.nvim ~/.local/share/nvim/codediff.nvim
-```
-
-2. **Add to your Neovim runtime path in `init.lua`:**
 ```lua
-vim.opt.rtp:append("~/.local/share/nvim/codediff.nvim")
+gutter_signs = {
+  insert_text = "＋",
+  delete_text = "－",
+  highlight_numbers = true,
+  changed_priority = 100,
+  unchanged_priority = nil,
+}
 ```
 
-3. **Install the C library:**
+`insert_text` and `delete_text` must each occupy one or two display cells. To place a blank sign at priority `7` on unchanged lines, set:
 
-The plugin requires a C library binary in the plugin root directory. The plugin auto-detects these filenames:
-- `libvscode_diff.so` or `libvscode_diff_<version>.so` (Linux/BSD)
-- `libvscode_diff.dylib` or `libvscode_diff_<version>.dylib` (macOS)
-- `libvscode_diff.dll` or `libvscode_diff_<version>.dll` (Windows)
-
-**Option A: Download from GitHub releases** (recommended)
-
-Download the appropriate binary from the [GitHub releases page](https://github.com/esmuellert/codediff.nvim/releases) and place it in the plugin root directory. Rename it to match the expected format: `libvscode_diff.so`/`.dylib`/`.dll` or `libvscode_diff_<version>.so`/`.dylib`/`.dll`. **Linux users**: If your system lacks OpenMP, also download `libgomp_linux_{arch}_{version}.so.1` and rename it to `libgomp.so.1` in the same directory.
-
-**Option B: Build from source**
-
-Build requirements: C compiler (GCC/Clang/MSVC/MinGW) or CMake 3.15+
-
-Using build scripts (no CMake required):
-```bash
-# Linux/macOS/BSD
-./build.sh
-
-# Windows
-build.cmd
+```lua
+gutter_signs = {
+  unchanged_priority = 7,
+}
 ```
 
-Or using CMake:
-```bash
-cmake -B build
-cmake --build build
+Changed signs use priority `100` by default, so they remain visible. CodeDiff does not modify `signcolumn` or `statuscolumn`. This example reserves one sign column and places signs after line numbers:
+
+```lua
+vim.opt.signcolumn = "yes"
+vim.opt.statuscolumn = "%C%=%l %s"
 ```
 
-Both methods automatically place the library in the plugin root directory.
+With one sign column, the blank priority-`7` sign hides signs with lower priorities. Set `signcolumn` to `"yes:2"` to allow a second sign column.
 
 ## Usage
 
-The `:CodeDiff` command supports multiple modes:
+Use `:CodeDiff` to review repository changes, pull requests, files, directories, and history.
 
-### File Explorer Mode
+### Review Repository Changes
+
+#### Working Tree and Revisions
 
 Open an interactive file explorer showing changed files:
 
 ```vim
-" Show git status in explorer (default)
+" Show repository status in the Explorer
 :CodeDiff
 
-" Show changes for specific revision in explorer
+" Compare a revision with the working tree
 :CodeDiff HEAD~5
 
-" Compare against a branch
+" Compare a branch with the working tree
 :CodeDiff main
 
-" Compare against a specific commit
+" Compare a commit with the working tree
 :CodeDiff abc123
 
-" Compare two revisions (e.g. HEAD vs main)
+" Compare two revisions (e.g. main vs HEAD)
 :CodeDiff main HEAD
 
-" Override layout for this invocation (works with all subcommands)
+" Override layout for this invocation
 :CodeDiff --inline
 :CodeDiff main --side-by-side
 
 " Operate on another repository without leaving the current one.
-" Accepts the repo root or any path inside it; -C is a git-style alias.
-" Works with explorer and history modes.
+" Accepts the repository root or any path inside it; -C is an alias.
+" Works with repository review, pull requests, and history.
 :CodeDiff --repo ~/code/other-repo
 :CodeDiff --repo ~/code/other-repo main
 :CodeDiff -C ~/code/other-repo history
 ```
 
-#### PR-like Diff (Merge-base)
+#### Staged Changes
 
-Show only changes introduced since branching from a base branch—exactly like a Pull Request:
+Review only changes in the Git index:
 
 ```vim
-" Compare merge-base(main, HEAD) vs working tree
-" Shows only YOUR changes since you branched from main
+" Index vs HEAD
+:CodeDiff --staged
+
+" Index vs another revision
+:CodeDiff --staged HEAD~3
+```
+
+`--cached` is an alias for `--staged`. In the default Explorer, `gS` switches between the staged and unstaged versions of a file that appears in both groups.
+
+#### Pull Requests
+
+Fetch and review a pull request without checking out its branch or changing the working tree:
+
+```vim
+:CodeDiff pr 512
+
+" Fetch from another remote
+:CodeDiff pr 512 --remote upstream
+
+" Override the target branch
+:CodeDiff pr 512 --base release/3.x
+
+" Review only part of the pull request
+:CodeDiff pr 512 -- lua/codediff
+
+" Review a pull request in another local repository
+:CodeDiff --repo ~/code/codediff.nvim pr 512
+```
+
+CodeDiff supports GitHub, GitLab, and Azure DevOps using the authentication already configured for the selected Git remote. No provider CLI is required.
+
+CodeDiff stores fetched commits in private Git refs without creating a local branch. Remove cached refs when they are no longer needed:
+
+```vim
+:CodeDiff pr clean 512
+:CodeDiff pr clean 512 --remote upstream
+:CodeDiff pr clean --all
+:CodeDiff pr clean --all --remote upstream
+```
+
+The cleanup commands also support `--repo` and `-C`.
+
+#### Merge-base Comparisons
+
+Review changes introduced since a branch diverged from its base:
+
+```vim
+" Merge base of main and HEAD vs working tree
 :CodeDiff main...
 
-" Compare merge-base(main, HEAD) vs HEAD (committed changes only)
+" Merge base of main and HEAD vs HEAD
 :CodeDiff main...HEAD
 
-" Compare merge-base between two branches
+" Merge base of two branches vs the target branch
 :CodeDiff develop...feature/new-ui
 ```
 
-This uses `git merge-base` semantics (equivalent to `git diff main...HEAD`), showing only the changes introduced on your branch, not changes that happened on the base branch since you branched.
+`<base>...` compares the merge base of `<base>` and `HEAD` with the working tree. `<base>...<target>` compares the merge base with `<target>`.
 
-#### Scope to a subdirectory or path
+#### Scope by Path
 
-Append `-- <path>` to narrow the explorer to a specific subtree — exactly like
-`git diff <rev> <rev> -- <path>`. Useful in large or monorepo-style repositories
-to review just one component instead of hundreds of files:
+Append `--` followed by one or more Git pathspecs relative to the repository root:
 
 ```vim
-" Only files under modules/network that changed between the two tags
-:CodeDiff v1.0.1 v1.0.2 -- modules/network
-
-" Only working-tree changes under a path
+" Working-tree changes under a path
 :CodeDiff -- src/api
 
-" Composes with merge-base and --repo
+" Changes between two revisions under a path
+:CodeDiff v1.0.1 v1.0.2 -- modules/network
+
+" Merge-base comparison under a path
 :CodeDiff main... -- packages/ui
-:CodeDiff --repo ~/code/other-repo v1 v2 -- lib
 ```
 
-Paths are git pathspecs (relative to the repository root; multiple paths and
-git's glob syntax are supported).
+Multiple pathspecs and Git glob syntax are supported.
 
-#### Show only staged changes
+### Compare Files and Directories
 
-```vim
-:CodeDiff --staged           " index vs HEAD (--cached is an alias)
-:CodeDiff --staged HEAD~3    " index vs another revision
-```
+#### Current File and Revisions
 
-Inside the default `:CodeDiff` explorer, `gS` on a file with both staged and
-unstaged changes jumps to its sibling in the other group (#352).
-
-### Git Diff Mode
-
-Compare the current buffer with a git revision:
+Compare the current file with a Git revision, or compare that file between two revisions:
 
 ```vim
-" Compare with last commit
+" Revision vs working buffer
 :CodeDiff file HEAD
 
-" Compare with previous commit
-:CodeDiff file HEAD~1
-
-" Compare with specific commit
-:CodeDiff file abc123
-
-" Compare with branch
-:CodeDiff file main
-
-" Compare with tag
-:CodeDiff file v1.0.0
-
-" Compare two revisions for current file
+" Two revisions
 :CodeDiff file main HEAD
 
-" PR-like diff: compare merge-base(main, HEAD) vs working tree
+" Merge base of main and HEAD vs working buffer
 :CodeDiff file main...
 ```
 
-**Requirements:**
-- Current buffer must be saved to a file
-- File must be in a git repository
-- Git revision must exist
+The current buffer must represent a file in a Git repository. With one revision, the working buffer remains editable and the revision content is read-only. With two revisions, both sides are read-only.
 
-**Behavior:**
-- Left buffer: Git version (at specified revision) - readonly
-- Right buffer: Current buffer content - readonly
-- Opens in a new tab automatically
-- Async operation - won't block Neovim
+#### Two Files
 
-### File Comparison Mode
-
-Compare two arbitrary files side-by-side:
+Compare two files without Git:
 
 ```vim
 :CodeDiff file file_a.txt file_b.txt
 ```
 
-### Directory Comparison Mode
+#### Two Directories
 
-Compare two directories without git:
+Compare two directories without Git:
 
 ```vim
-" Auto-detect directories
-:CodeDiff ~/project-v1 ~/project-v2
-
-" Explicit dir subcommand
+" Explicit subcommand
 :CodeDiff dir /path/to/dir1 /path/to/dir2
+
+" Directories are also detected automatically
+:CodeDiff ~/project-v1 ~/project-v2
 ```
 
-Shows files as Added (A), Deleted (D), or Modified (M) using file size plus byte-level content comparison. Select a file to view its diff.
+The Explorer lists files as Added (A), Deleted (D), or Modified (M). Select a file to review its diff.
 
-### File History Mode
+### Review History
 
-Review commits on a per-commit basis:
+By default, history shows the latest 100 non-merge commits. Expand a commit to see its changed files, then select a file to compare the commit with its parent.
 
 ```vim
-" Show last 50 commits
+" Open recent history
 :CodeDiff history
 
-" Show last N commits
-:CodeDiff history HEAD~10
-
-" Show commits in a range (great for PR review)
+" Review a commit range
+:CodeDiff history HEAD~10..HEAD
 :CodeDiff history origin/main..HEAD
 
-" Show commits for current file only
-:CodeDiff history HEAD~20 %
+" Limit history to the current file or another file
+:CodeDiff history %
+:CodeDiff history HEAD~10..HEAD path/to/file.lua
 
-" Show commits for a specific file
-:CodeDiff history HEAD~10 path/to/file.lua
+" Show the selected range from oldest to newest
+:CodeDiff history origin/main..HEAD --reverse
 
-" Show commits in chronological order (oldest first)
-:CodeDiff history --reverse
-:CodeDiff history HEAD~10 --reverse
-:CodeDiff history origin/main..HEAD -r
-:CodeDiff history HEAD~20 % --reverse
+" Compare each selected commit with the working tree
+:CodeDiff history origin/main..HEAD --base WORKING
 
-" Compare each commit against the current working tree
-:CodeDiff history --base WORKING
-
-" Compare each commit against HEAD
-:CodeDiff history --base HEAD
-
-" Line-range history: show only commits that changed the selected lines
+" Show commits that changed the selected lines
 :'<,'>CodeDiff history
-:'<,'>CodeDiff history HEAD~10
-:'<,'>CodeDiff history --reverse
+:'<,'>CodeDiff history HEAD~10..HEAD
 ```
 
-The history panel shows a list of commits. Each commit can be expanded to show its changed files. Select a file to view the diff between the commit and its parent (`commit^` vs `commit`).
+`--reverse` (or `-r`) shows commits from oldest to newest. `--base <revision>` (or `-b`) compares each commit with a fixed Git revision; use `WORKING` for the current working tree. When invoked with a visual range, history is limited to commits that changed the selected lines in the current file.
 
-**Options:**
-- `--reverse` or `-r`: Show commits in chronological order (oldest first) instead of reverse chronological. Useful for following development story from beginning to end, or reviewing PR changes in the order they were made.
-- `--base` or `-b`: Compare each commit against a fixed revision instead of its parent. Accepts any git revision (`HEAD`, branch name, commit hash) or `WORKING` for the current working tree.
-- `--inline` / `--side-by-side`: Override the diff layout for this invocation. These flags work with all `:CodeDiff` subcommands.
-- `--exit-on-close`: Exit Neovim when the CodeDiff session closes. Intended for external diff and merge tool processes.
+### Git Tool Integration
 
-**Visual selection:** When called with a visual range (`:'<,'>CodeDiff history`), only commits that modified the selected lines are shown. This uses `git log -L` under the hood and is useful for tracing the evolution of a specific function or block in a large file.
+`--exit-on-close` exits Neovim when the CodeDiff session closes, which is useful for processes started by Git.
 
-**History Keymaps:**
-- `i` - Toggle between list and tree view for files under commits
+#### Merge Tool
 
-### Git Merge Tool
-
-Use CodeDiff as your git merge tool for resolving conflicts:
+Configure CodeDiff as a Git merge tool, then run `git mergetool` to resolve conflicts:
 
 ```bash
 git config --global merge.tool codediff
 git config --global mergetool.codediff.cmd 'nvim "$MERGED" -c "CodeDiff --exit-on-close merge \"$MERGED\""'
+git mergetool
 ```
 
-### Git Diff Tool
+#### Diff Tool
 
-Use CodeDiff as your git diff tool for viewing changes:
+Configure CodeDiff as a Git diff tool:
 
 ```bash
 git config --global diff.tool codediff
 git config --global difftool.codediff.cmd 'nvim "$LOCAL" "$REMOTE" +"CodeDiff --exit-on-close file $LOCAL $REMOTE"'
 ```
 
-Then use `git difftool` to view diffs:
+Then review uncommitted changes or compare revisions:
 
 ```bash
-git difftool                      # View all uncommitted changes
-git difftool HEAD~2 HEAD          # Compare two commits
-git difftool main feature-branch  # Compare branches
-git difftool -y                   # Skip confirmation prompts
+git difftool
+git difftool main feature-branch
 ```
 
-### Lua API
+### Extend CodeDiff
 
-```lua
--- Primary user API - setup configuration
-require("codediff").setup({
-  highlights = {
-    line_insert = "DiffAdd",
-    line_delete = "DiffDelete",
-    char_brightness = 1.4,
-  },
-})
+#### Lua API
 
--- Advanced usage - direct access to internal modules
-local diff = require("codediff.diff")
-local render = require("codediff.ui")
-local git = require("codediff.git")
+`require("codediff")` exposes the supported Lua API:
 
--- Example 1: Compute diff between two sets of lines
-local lines_a = {"line 1", "line 2"}
-local lines_b = {"line 1", "modified line 2"}
-local lines_diff = diff.compute_diff(lines_a, lines_b)
+| Function | Description |
+|----------|-------------|
+| `setup(opts)` | Apply CodeDiff configuration |
+| `next_hunk()` | Move to the next hunk |
+| `prev_hunk()` | Move to the previous hunk |
+| `next_file()` | Move to the next file, or the next commit in single-file history |
+| `prev_file()` | Move to the previous file, or the previous commit in single-file history |
 
--- Example 2: Get file content from git (async)
-git.get_file_content("HEAD~1", "/path/to/repo", "relative/path.lua", function(err, lines)
-  if err then
-    vim.notify(err, vim.log.levels.ERROR)
-    return
-  end
-  -- Use lines...
-end)
+The navigation functions return `true` when navigation succeeds and `false` otherwise. Modules under `codediff.core` and `codediff.ui` are internal and are not part of the supported API.
 
--- Example 3: Get git root for a file (async)
-git.get_git_root("/path/to/file.lua", function(err, git_root)
-  if not err then
-    -- File is in a git repository
-  end
-end)
-```
+#### User Autocmd Events
 
-### User Autocmd Events
-
-CodeDiff emits `User` autocmd events at key lifecycle points, allowing you to customize behavior without config flags:
+CodeDiff emits `User` autocmd events for view lifecycle changes:
 
 | Event | When | Data |
 |-------|------|------|
-| `CodeDiffOpen` | After diff view is fully ready | `tabpage`, `mode` |
+| `CodeDiffOpen` | When a CodeDiff view opens | `tabpage`, `mode` |
 | `CodeDiffClose` | Before cleanup starts | `tabpage`, `mode` |
-| `CodeDiffFileSelect` | When a file is selected in explorer | `tabpage`, `path`, `status` |
+| `CodeDiffFileSelect` | When a file is selected in the Explorer | `tabpage`, `path`, `status` |
 
 `mode` is one of `"explorer"`, `"standalone"`, or `"history"`.
 
 <details>
-<summary>Example: Disable cursorline in diff windows</summary>
+<summary>Example: Disable cursorline in the CodeDiff tab</summary>
 
 ```lua
 vim.api.nvim_create_autocmd("User", {
   pattern = "CodeDiffOpen",
-  callback = function()
-    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+  callback = function(event)
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(event.data.tabpage)) do
       vim.wo[win].cursorline = false
     end
   end,
@@ -674,228 +669,45 @@ vim.api.nvim_create_autocmd("User", {
 
 </details>
 
-<details>
-<summary>Example: Hide tabline while CodeDiff is open</summary>
-
-```lua
-vim.api.nvim_create_autocmd("User", {
-  pattern = "CodeDiffOpen",
-  callback = function()
-    vim.g.codediff_saved_showtabline = vim.o.showtabline
-    vim.o.showtabline = 0
-  end,
-})
-vim.api.nvim_create_autocmd("User", {
-  pattern = "CodeDiffClose",
-  callback = function()
-    if vim.g.codediff_saved_showtabline then
-      vim.o.showtabline = vim.g.codediff_saved_showtabline
-      vim.g.codediff_saved_showtabline = nil
-    end
-  end,
-})
-```
-
-</details>
-```
-
-## Architecture
-
-### Components
-
-- **C Module** (`libvscode-diff/`): Fast diff computation and render plan generation
-  - Myers diff algorithm
-  - Character-level refinement for highlighting
-  - Matches VSCode's `rangeMapping.ts` data structures
-
-- **Lua FFI Layer** (`lua/vscode-diff/diff.lua`): Bridge between C and Lua
-  - FFI declarations matching C structs
-  - Type conversions between C and Lua
-
-- **Render Module** (`lua/vscode-diff/render/`): Neovim buffer rendering
-  - VSCode-style highlight groups
-  - Virtual line insertion for alignment
-  - Side-by-side window management
-  - Git status explorer
-
-### Syntax Highlighting
-
-The plugin handles syntax highlighting differently based on buffer type:
-
-**Working files (editable):**
-- Behaves like normal buffers with standard highlighting
-- Inlay hints disabled by default (incompatible with diff highlights)
-- All LSP features available
-
-**Git history files (read-only):**
-- Virtual buffers stored in memory, discarded when tab closes
-- TreeSitter highlighting applied automatically (if installed)
-- LSP not attached (most features meaningless for historical files)
-- Semantic token highlighting fetched via LSP request when available
-
-### Highlight Groups
-
-The plugin defines highlight groups matching VSCode's diff colors:
-
-- `CodeDiffLineInsert` - Light green background for inserted lines
-- `CodeDiffLineDelete` - Light red background for deleted lines
-- `CodeDiffCharInsert` - Deep/dark green for inserted characters
-- `CodeDiffCharDelete` - Deep/dark red for deleted characters
-- `CodeDiffFiller` - Gray foreground for non-empty filler line patterns
-- `CodeDiffLineMove` - Background for moved code lines (derived from DiffChange)
-- `CodeDiffMoveTo` - Sign column and annotation color for move indicators
-- `CodeDiffExplorerStatFiles` - Explorer file counts
-- `CodeDiffExplorerStatInsertions` - Explorer insertion counts
-- `CodeDiffExplorerStatDeletions` - Explorer deletion counts
-- `CodeDiffExplorerStatBinary` - Explorer binary-file labels
-
-<details open>
-<summary><b>📸 Visual Examples</b> (click to collapse)</summary>
-
-<br>
-
-**Dawnfox Light** - Default configuration with auto-detected brightness (`char_brightness = 0.92` for light themes):
-
-![Dawnfox Light theme with default auto color selection](https://github.com/user-attachments/assets/760fa8be-dba7-4eb5-b71b-c53fb3aa6edf)
-
-**Catppuccin Mocha** - Default configuration with auto-detected brightness (`char_brightness = 1.4` for dark themes):
-
-![Catppuccin Mocha theme with default auto color selection](https://github.com/user-attachments/assets/0187ff6c-9a2b-45dc-b9be-c15fd2a796d9)
-
-**Kanagawa Lotus** - Default configuration with auto-detected brightness (`char_brightness = 0.92` for light themes):
-
-![Kanagawa Lotus theme with default auto color selection](https://github.com/user-attachments/assets/9e4a0e1c-0ebf-47c8-a8b5-f8a0966c5592)
-
-</details>
-
-**Default behavior:**
-- Uses your colorscheme's `DiffAdd` and `DiffDelete` for line-level highlights
-- Character-level highlights are auto-adjusted based on `vim.o.background`:
-  - **Dark themes** (`background = "dark"`): Brightness multiplied by `1.4` (40% brighter)
-  - **Light themes** (`background = "light"`): Brightness multiplied by `0.92` (8% darker)
-- This auto-detection works out-of-box for most colorschemes
-- You can override with explicit `char_brightness` value if needed
-- Full-file highlighting for added, untracked, and deleted files is disabled by default
-- Set `diff.highlight_added_deleted_files = true` to enable it with `line_insert` and `line_delete`
-
-**Customization examples:**
-
-```lua
--- Use hex colors directly
-highlights = {
-  line_insert = "#1d3042",
-  line_delete = "#351d2b",
-  char_brightness = 1.5,  -- Override auto-detection with explicit value
-}
-
--- Override character colors explicitly
-highlights = {
-  line_insert = "DiffAdd",
-  line_delete = "DiffDelete",
-  char_insert = "#3fb950",
-  char_delete = "#ff7b72",
-}
-
--- Mix highlight groups and hex colors
-highlights = {
-  line_insert = "String",
-  char_delete = "#ff0000",
-}
-```
-
 ## Development
 
-### Building
+Development requires CMake 3.15 or newer, a C11 compiler, Neovim, and Git. `CMakeLists.txt` is the source of truth for native builds.
+
+### Build and Test
+
+Build the native library and run its tests:
 
 ```bash
-make clean && make
+cmake -S . -B build
+cmake --build build --config Release
+ctest --test-dir build --output-on-failure -C Release
 ```
 
-### Testing
+Run the Lua test suite or select a test layer:
 
-Run all tests:
 ```bash
-make test              # Run all tests (C + Lua integration)
+./tests/run_tests.sh          # all tests
+./tests/run_tests.sh e2e      # or: unit, integration
 ```
 
-Run specific test suites:
+On Windows, use `tests\run_tests.cmd` with the same arguments. See [tests/README.md](tests/README.md) for test organization and fixtures.
+
+Check Lua formatting:
+
 ```bash
-make test-c            # C unit tests only
-make test-lua          # Lua integration tests only
+stylua --check lua
 ```
 
-For more details on the test structure, see [`tests/README.md`](tests/README.md).
+Run one Lua spec:
 
-### Project Structure
-
-```
-codediff.nvim/
-├── libvscode-diff/        # C diff engine
-│   ├── src/               # C implementation
-│   ├── include/           # C headers
-│   └── tests/             # C unit tests
-├── lua/
-│   ├── codediff/          # Main Lua modules
-│   │   ├── init.lua       # Main API
-│   │   ├── config.lua     # Configuration
-│   │   ├── diff.lua       # FFI interface
-│   │   ├── git.lua        # Git operations
-│   │   ├── commands.lua   # Command handlers
-│   │   ├── installer.lua  # Binary installer
-│   │   └── ui/            # UI components
-│   │       ├── core.lua       # Diff rendering
-│   │       ├── highlights.lua # Highlight setup
-│   │       ├── view/          # View management
-│   │       ├── explorer/      # Git status explorer
-│   │       ├── history/       # Commit history panel
-│   │       ├── lifecycle/     # Lifecycle management
-│   │       └── conflict/      # Conflict resolution
-│   └── vscode-diff/       # Backward compatibility shims
-├── plugin/                # Plugin entry point
-│   └── codediff.lua       # Auto-loaded on startup
-├── tests/                 # Test suite (in-tree tests/framework/)
-├── docs/                  # Documentation and development history
-├── Makefile               # Build automation
-└── README.md
+```bash
+./tests/run_tests.sh tests/unit/core/path_spec.lua
 ```
 
-## Roadmap
+## Contributing
 
-### Current Status: Complete ✅
-
-- [x] C-based diff computation with VSCode-identical algorithm
-- [x] Two-tier highlighting (line + character level)
-- [x] Side-by-side view with synchronized scrolling
-- [x] Git integration (async operations, status explorer, revision comparison)
-- [x] Auto-refresh on buffer changes (live diff updates)
-- [x] Syntax highlighting preservation (LSP semantic tokens + TreeSitter)
-- [x] Read-only buffers with virtual filler lines for alignment
-- [x] Flexible highlight configuration (colorscheme-aware)
-- [x] Integration tests (C + Lua via in-tree `tests/framework/` runner)
-- [x] File history mode (per-commit review, similar to DiffviewFileHistory)
-
-### Future Enhancements
-
-- [x] Inline diff mode (single buffer view)
-- [x] Moved code detection (VSCode parity)
-- [x] Fold support for large diffs
-
-## VSCode Reference
-
-This plugin follows VSCode's diff rendering architecture:
-
-- **Data structures**: Based on `src/vs/editor/common/diff/rangeMapping.ts`
-- **Decorations**: Based on `src/vs/editor/browser/widget/diffEditor/registrations.contribution.ts`
-- **Styling**: Based on `src/vs/editor/browser/widget/diffEditor/style.css`
+Contributions are welcome. Please include tests for behavioral changes and update user documentation when behavior changes.
 
 ## License
 
 MIT
-
-## Contributing
-
-Contributions are welcome! Please ensure:
-1. C tests pass (`make test`)
-2. Lua tests pass
-3. Code follows existing style
-4. Updates to README if adding features
