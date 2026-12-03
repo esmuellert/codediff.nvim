@@ -87,9 +87,11 @@ describe("Virtual buffer LSP prevention", function()
         "TreeSitter parser should be active on virtual buffer")
     end
 
-    -- 5. buftype should be nowrite
+    -- 5. buftype should be nowrite and buffer should be unlisted
     assert.are.equal("nowrite", vim.bo[buf].buftype,
       "buftype should be nowrite")
+    assert.is_false(vim.bo[buf].buflisted,
+      "virtual buffer should be unlisted (regression: #595)")
 
     -- Cleanup: stop any mock LSP clients that might have started
     for _, client in ipairs(vim.lsp.get_clients({ name = "mock-eslint" })) do
