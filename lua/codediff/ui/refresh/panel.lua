@@ -8,6 +8,7 @@ function M.new(session_config)
   local panel = session_config.panel
   local data = vim.deepcopy(panel.data or {})
   data.git_root = session_config.git_root
+  data.resolved_revisions = data.resolved_revisions or {}
   if panel.name == "explorer" then
     data.base_revision = session_config.original_revision
     data.target_revision = session_config.modified_revision
@@ -20,6 +21,10 @@ function M.new(session_config)
     data.commits, data.files, data.parents = data.commits or {}, {}, {}
   end
   return data
+end
+
+local function is_full_sha(revision)
+  return type(revision) == "string" and revision:match("^%x+$") ~= nil and (#revision == 40 or #revision == 64)
 end
 
 -- Resolve requested refs without replacing their symbolic dependency identities.
@@ -51,14 +56,22 @@ function M.resolve(config, done)
           settled(err)
         end)
       end)
-    elseif revision and not policy.is_working(revision) and not revision:match("^:[0-3]:?$") then
-      remaining = remaining + 1
-      git.resolve_revision(revision, config.git_root, function(err, hash)
-        vim.schedule(function()
-          config[side .. "_revision"] = hash
-          settled(err)
+    elseif revision and not policy.is_working(revision) and not revision:match("^:[0-3]:?$") and not is_full_sha(revision) then
+      local cached = config.resolved_revisions and config.resolved_revisions[revision]
+      if cached then
+        config[side .. "_revision"] = cached
+      else
+        remaining = remaining + 1
+        git.resolve_revision(revision, config.git_root, function(err, hash)
+          vim.schedule(function()
+            if not err and hash and config.resolved_revisions then
+              config.resolved_revisions[revision] = hash
+            end
+            config[side .. "_revision"] = hash
+            settled(err)
+          end)
         end)
-      end)
+      end
     end
   end
   settled()
@@ -66,6 +79,7 @@ end
 
 function M.read(session, done)
   local panel, data = session.panel, session.panel.data
+  data.resolved_revisions = {}
   local next_data = vim.tbl_extend("force", {}, data)
   local function status_result(err, status)
     vim.schedule(function()
@@ -109,6 +123,7 @@ function M.read(session, done)
     git_root = data.git_root,
     original_revision = data.source_revisions.original,
     modified_revision = data.source_revisions.modified,
+    resolved_revisions = next_data.resolved_revisions,
   }, function(err, resolved)
     if err then
       done(err)
@@ -177,6 +192,7 @@ end
 -- A selection defines its sources here; input refresh never infers them from UI state.
 function M.comparison(panel, file)
   local data = panel.data
+  data.resolved_revisions = data.resolved_revisions or {}
   file = file or data.current_selection
   if not file or not file.path or file.path == "" then
     return
@@ -242,6 +258,7 @@ function M.comparison(panel, file)
     line_range = line_range,
     parent_commit = parent_commit,
     parent_cache = data.parents,
+    resolved_revisions = data.resolved_revisions,
   }
 end
 
