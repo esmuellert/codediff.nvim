@@ -84,4 +84,56 @@ describe("Command Completion", function()
       assert.same(git.get_rev_candidates(repo.dir), git.get_rev_candidates(repo.dir))
     end)
   end)
+
+  describe(":CodeDiff file completion", function()
+    local prev_cwd
+
+    before_each(function()
+      prev_cwd = vim.fn.getcwd()
+      vim.fn.chdir(repo.dir)
+    end)
+
+    after_each(function()
+      if prev_cwd then
+        vim.fn.chdir(prev_cwd)
+      end
+    end)
+
+    it("Completes both files and revisions for argument 1", function()
+      local all = commands.complete("", "CodeDiff file ")
+      assert.is_true(vim.tbl_contains(all, "a.txt"))
+      assert.is_true(vim.tbl_contains(all, "HEAD"))
+      assert.is_true(vim.tbl_contains(all, "main"))
+
+      local file_lead = commands.complete("a.", "CodeDiff file a.")
+      assert.is_true(vim.tbl_contains(file_lead, "a.txt"))
+
+      local rev_lead = commands.complete("HE", "CodeDiff file HE")
+      assert.is_true(vim.tbl_contains(rev_lead, "HEAD"))
+    end)
+
+    it("Completes both files and revisions for argument 2", function()
+      local all = commands.complete("", "CodeDiff file a.txt ")
+      assert.is_true(vim.tbl_contains(all, "b.txt"))
+      assert.is_true(vim.tbl_contains(all, "HEAD"))
+
+      local rev_lead = commands.complete("HE", "CodeDiff file main HE")
+      assert.is_true(vim.tbl_contains(rev_lead, "HEAD"))
+
+      local file_lead = commands.complete("b.", "CodeDiff file a.txt b.")
+      assert.is_true(vim.tbl_contains(file_lead, "b.txt"))
+    end)
+
+    it("Deduplicates candidates when a file name matches a revision", function()
+      vim.fn.writefile({ "shadow" }, repo.path("main"))
+      local cands = commands.complete("ma", "CodeDiff file ma")
+      local count = 0
+      for _, c in ipairs(cands) do
+        if c == "main" then
+          count = count + 1
+        end
+      end
+      assert.equals(1, count)
+    end)
+  end)
 end)
