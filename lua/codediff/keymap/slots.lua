@@ -284,18 +284,31 @@ function M.claim(owner, bufnr, mode, key, lhs, rhs, opts, priority, scope)
     return false
   end
 
-  -- Freeze the spelling now. `lhs` may contain <leader>, which resolves
-  -- against mapleader at this instant; if the user changes mapleader later,
-  -- re-reading the configured string would address a different key and we
-  -- would fail to find, restore or delete what we installed. keytrans gives a
-  -- stable, API-safe rendering of the canonical bytes.
-  local frozen = lhs
-  if vim.fn.exists("*keytrans") == 1 then
-    local ok, translated = pcall(vim.fn.keytrans, key)
-    if ok and translated ~= "" then
-      frozen = translated
+  -- Freeze <leader>/<localleader> at claim time so a later mapleader change
+  -- cannot make the mapping unaddressable, while preserving the rest of `lhs`
+  -- (e.g. <C-j>, <C-i>, <C-m>, <C-[>) instead of collapsing via keytrans(key)
+  -- to <NL>/<Tab>/<CR>/<Esc>, which are distinct under CSI u / modifyOtherKeys.
+  local function expand_leader(tag)
+    local ok, tc = pcall(vim.api.nvim_replace_termcodes, tag, true, true, true)
+    if not ok or tc == "" then
+      return tag
     end
+    if vim.fn.exists("*keytrans") == 1 then
+      local kt_ok, kt = pcall(vim.fn.keytrans, tc)
+      if kt_ok and kt ~= "" then
+        return kt
+      end
+    end
+    return tc
   end
+
+  local frozen = lhs
+    :gsub("<[lL][eE][aA][dD][eE][rR]>", function()
+      return expand_leader("<leader>")
+    end)
+    :gsub("<[lL][oO][cC][aA][lL][lL][eE][aA][dD][eE][rR]>", function()
+      return expand_leader("<localleader>")
+    end)
 
   local by_lhs = slot_table(bufnr, mode, true)
   local slot = by_lhs[key]

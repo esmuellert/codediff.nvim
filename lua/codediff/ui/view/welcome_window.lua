@@ -1,3 +1,5 @@
+local compat = require("codediff.core.compat")
+
 local M = {}
 
 local welcome = require("codediff.ui.welcome")
@@ -28,7 +30,7 @@ end
 
 local function apply_opts(winid, opts)
   for name, value in pairs(opts) do
-    vim.wo[winid][name] = value
+    compat.set_win_local(winid, name, value)
   end
 end
 
