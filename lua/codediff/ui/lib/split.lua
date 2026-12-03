@@ -1,6 +1,8 @@
 -- Drop-in replacement for nui.split
 -- Creates split windows with buffer/window option management using native Neovim APIs
 
+local compat = require("codediff.core.compat")
+
 local Split = {}
 Split.__index = Split
 
@@ -48,7 +50,7 @@ function Split:_apply_win_options()
   end
   for k, v in pairs(self._win_options) do
     pcall(function()
-      vim.wo[self.winid][0][k] = v
+      compat.set_win_local(self.winid, k, v)
     end)
   end
 end

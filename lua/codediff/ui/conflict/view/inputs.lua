@@ -1,4 +1,6 @@
 -- Renders the two conflict input panes against their merge base.
+local compat = require("codediff.core.compat")
+
 local M = {}
 
 local core = require("codediff.ui.core")
@@ -39,8 +41,8 @@ function M.compute_and_render_conflict(original_buf, modified_buf, base_lines, o
 
   -- Enable native scrollbind for the two conflict input panes.
   if original_win and modified_win and vim.api.nvim_win_is_valid(original_win) and vim.api.nvim_win_is_valid(modified_win) then
-    vim.wo[original_win].wrap = false
-    vim.wo[modified_win].wrap = false
+    compat.set_win_local(original_win, "wrap", false)
+    compat.set_win_local(modified_win, "wrap", false)
     vim.api.nvim_win_set_cursor(original_win, { 1, 0 })
     vim.api.nvim_win_set_cursor(modified_win, { 1, 0 })
     vim.wo[original_win].scrollbind = true

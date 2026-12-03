@@ -1,5 +1,7 @@
 -- Session CRUD operations for diff views
 -- Manages the active_diffs data structure
+local compat = require("codediff.core.compat")
+
 local M = {}
 
 local config = require("codediff.config")
@@ -192,7 +194,7 @@ function M.create_session(tabpage, session_config, panes)
       if win == sess.original_win or win == sess.modified_win then
         sync_window_ui(sess, win)
         -- Re-apply critical window options that might get reset by ftplugins/autocmds
-        vim.wo[win][0].wrap = false
+        compat.set_win_local(win, "wrap", false)
         welcome_window.sync(win)
       end
     end,

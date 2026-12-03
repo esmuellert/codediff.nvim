@@ -1,4 +1,6 @@
 -- Diff computation and rendering for inline views.
+local compat = require("codediff.core.compat")
+
 local M = {}
 
 local lifecycle = require("codediff.ui.lifecycle")
@@ -12,7 +14,7 @@ function M.compute_and_render_inline(modified_buf, original_buf, original_lines,
   end
 
   if modified_win and vim.api.nvim_win_is_valid(modified_win) then
-    vim.wo[modified_win].wrap = false
+    compat.set_win_local(modified_win, "wrap", false)
     if auto_scroll_to_first_hunk and lines_diff.changes and #lines_diff.changes > 0 then
       -- Honor session.pending_cursor_landing (cycle-hunks-across-files
       -- backward direction sets it to "last"; see ui/view/navigation.lua).

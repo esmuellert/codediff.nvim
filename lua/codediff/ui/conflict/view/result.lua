@@ -1,4 +1,6 @@
 -- Conflict result window setup for merge tool
+local compat = require("codediff.core.compat")
+
 local M = {}
 
 local lifecycle = require("codediff.ui.lifecycle")
@@ -123,8 +125,8 @@ function M.setup_conflict_result_window(tabpage, session_config, original_win, m
   result_bufnr = vim.api.nvim_get_current_buf()
 
   -- Set window options for result
-  vim.wo[result_win].wrap = false
-  vim.wo[result_win].cursorline = true
+  compat.set_win_local(result_win, "wrap", false)
+  compat.set_win_local(result_win, "cursorline", true)
 
   -- Enable native scrollbind for the result pane as the third bound window.
   vim.api.nvim_win_set_cursor(result_win, { 1, 0 })
@@ -142,20 +144,20 @@ function M.setup_conflict_result_window(tabpage, session_config, original_win, m
 
   -- Now set winbar titles for conflict windows based on conflict_ours_position
   -- (After set_result so ensure_no_winbar can detect conflict mode)
-  vim.wo[result_win].winbar = " Result"
+  compat.set_win_local(result_win, "winbar", " Result")
   local ours_position = config.options.diff.conflict_ours_position
   if vim.api.nvim_win_is_valid(original_win) then
     if ours_position == "left" then
-      vim.wo[original_win].winbar = " Ours (Current)"
+      compat.set_win_local(original_win, "winbar", " Ours (Current)")
     else
-      vim.wo[original_win].winbar = " Theirs (Incoming)"
+      compat.set_win_local(original_win, "winbar", " Theirs (Incoming)")
     end
   end
   if vim.api.nvim_win_is_valid(modified_win) then
     if ours_position == "left" then
-      vim.wo[modified_win].winbar = " Theirs (Incoming)"
+      compat.set_win_local(modified_win, "winbar", " Theirs (Incoming)")
     else
-      vim.wo[modified_win].winbar = " Ours (Current)"
+      compat.set_win_local(modified_win, "winbar", " Ours (Current)")
     end
   end
 
