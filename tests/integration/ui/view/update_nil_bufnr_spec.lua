@@ -1,16 +1,3 @@
--- Regression test for #592: a scheduled render can run re-entrantly while
--- show() is still loading the other side. When the virtual side's content
--- arrives from the (warm) git cache, readiness queues render_everything with
--- vim.schedule; a vim.wait inside an LspAttach handler during the real
--- side's :edit (yaml-companion's request_sync does exactly this) pumps that
--- queue before open_real_file has returned, so modified_info.bufnr is still
--- nil and nvim_buf_is_valid(nil) throws at update.lua:210. The view must
--- render anyway once both sides are loaded, not crash and stay unrendered.
---
--- The vim.wait in the FileType autocmd below stands in for yaml-companion:
--- no real LSP server is needed, only a handler that pumps the event loop
--- while :edit is running.
-
 local support = require("tests.support")
 local path = require("codediff.core.path")
 local view = require("codediff.ui.view")
@@ -59,8 +46,7 @@ describe("side-by-side update with a nil bufnr (#592)", function()
   end)
 
   it("renders the diff instead of crashing when a scheduled render runs while the real side is still loading", function()
-    -- Warm the git content cache for other.yaml, as on a refresh: the crash
-    -- needs the virtual side's load callback to run synchronously.
+    -- Warm git cache so virtual side loads synchronously
     local warmed = false
     require("codediff.core.git.content").get_file_content(sha, repo.dir, "other.yaml", function(err, lines)
       warmed = err == nil and lines ~= nil
@@ -70,14 +56,12 @@ describe("side-by-side update with a nil bufnr (#592)", function()
     end)
     assert.is_true(warmed, "git content cache should warm for other.yaml")
 
-    -- Control case: an ordinary view renders normally.
     view.create(config_for("config.yaml"))
     tab = vim.api.nvim_get_current_tabpage()
     vim.wait(3000, diff_ready)
     assert.is_true(diff_ready(), "control view should render its diff")
 
-    -- Stand-in for yaml-companion's LspAttach handler: request_sync pumps
-    -- the event loop with vim.wait while :edit is running.
+    -- Simulate LspAttach vim.wait pumping vim.schedule during :edit
     vim.api.nvim_create_augroup("CodeDiff592Repro", { clear = true })
     vim.api.nvim_create_autocmd("FileType", {
       group = "CodeDiff592Repro",
@@ -87,8 +71,6 @@ describe("side-by-side update with a nil bufnr (#592)", function()
       end,
     })
 
-    -- The real side's buffer was never loaded, so this update must :edit it
-    -- while the virtual side's readiness render is already queued.
     view.update(tab, config_for("other.yaml"))
     vim.wait(3000, diff_ready)
     local session = lifecycle.get_session(tab)
