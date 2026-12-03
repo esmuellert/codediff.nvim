@@ -20,6 +20,7 @@ function M.set_content(buf, lines, filepath)
   end
   vim.bo[buf].modifiable = false
   vim.bo[buf].readonly = true
+  vim.bo[buf].buflisted = false
   -- Setting filetype fires FileType and can attach LSPs to codediff:// URIs.
   local ft = filepath and vim.filetype.match({ filename = filepath, buf = buf })
   if ft then
@@ -162,6 +163,7 @@ function M.setup()
       -- Set buffer options FIRST to prevent LSP attachment
       vim.bo[buf].buftype = "nowrite"
       vim.bo[buf].bufhidden = "wipe"
+      vim.bo[buf].buflisted = false
 
       -- Clear any auto-detected filetype without firing FileType autocmd.
       -- Neovim's built-in filetype detection matches the .js/.ts/.tf extension
