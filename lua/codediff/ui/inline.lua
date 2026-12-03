@@ -13,6 +13,10 @@ M.ns_inline = vim.api.nvim_create_namespace("codediff-inline")
 -- Allow deleted-line virt_lines to scroll horizontally with the window
 local virt_lines_overflow = vim.fn.has("nvim-0.11") == 1 and "scroll" or nil
 
+-- Guards to prevent Tree-sitter and per-byte highlight table stalls on large/minified files
+local MAX_SYNTAX_SOURCE_BYTES = 256 * 1024
+local MAX_SYNTAX_LINE_BYTES = 4096
+
 -- Cache for merged highlight groups (syntax fg + diff bg)
 local merged_hl_cache = {}
 
@@ -55,12 +59,83 @@ local function get_merged_hl(syntax_hl, diff_hl)
   return merged_name
 end
 
+-- Normalize and merge 1-based inclusive line ranges
+local function normalize_line_ranges(ranges, max_line)
+  if not ranges then
+    return { { 1, max_line } }
+  end
+
+  local valid = {}
+  for _, range in ipairs(ranges) do
+    local r_start = math.max(1, range[1] or 1)
+    local r_end = math.min(max_line, range[2] or max_line)
+    if r_start <= r_end then
+      table.insert(valid, { r_start, r_end })
+    end
+  end
+
+  if #valid <= 1 then
+    return valid
+  end
+
+  table.sort(valid, function(a, b)
+    return a[1] < b[1]
+  end)
+
+  local merged = { valid[1] }
+  for i = 2, #valid do
+    local cur = valid[i]
+    local prev = merged[#merged]
+    if cur[1] <= prev[2] + 1 then
+      prev[2] = math.max(prev[2], cur[2])
+    else
+      table.insert(merged, cur)
+    end
+  end
+
+  return merged
+end
+
 -- Compute treesitter syntax highlights for a set of lines
 -- @param lines string[]: source lines
 -- @param filetype string: language for treesitter parser
+-- @param ranges? table[]: optional list of 1-based inclusive {start_line, end_line} ranges
 -- @return table: { [1-based-line] = { {start_col, end_col, hl_group}, ... } }
-function M.compute_syntax_highlights(lines, filetype)
+function M.compute_syntax_highlights(lines, filetype, ranges)
   if not filetype or filetype == "" or #lines == 0 then
+    return {}
+  end
+
+  if ranges and #ranges == 0 then
+    return {}
+  end
+
+  local total_bytes = math.max(#lines - 1, 0)
+  for _, line in ipairs(lines) do
+    total_bytes = total_bytes + #line
+    if total_bytes > MAX_SYNTAX_SOURCE_BYTES then
+      return {}
+    end
+  end
+
+  local target_ranges = normalize_line_ranges(ranges, #lines)
+  if #target_ranges == 0 then
+    return {}
+  end
+
+  local has_short_target_line = false
+  for _, range in ipairs(target_ranges) do
+    for line_num = range[1], range[2] do
+      if #(lines[line_num] or "") <= MAX_SYNTAX_LINE_BYTES then
+        has_short_target_line = true
+        break
+      end
+    end
+    if has_short_target_line then
+      break
+    end
+  end
+  if not has_short_target_line then
     return {}
   end
 
@@ -83,31 +158,41 @@ function M.compute_syntax_highlights(lines, filetype)
   end
 
   local result = {}
+  local root = trees[1]:root()
 
-  for id, node in query:iter_captures(trees[1]:root(), source) do
-    local r1, c1, r2, c2 = node:range()
-    local hl_group = "@" .. query.captures[id]
+  for _, range in ipairs(target_ranges) do
+    local r_start, r_end = range[1], range[2]
+    for id, node in query:iter_captures(root, source, r_start - 1, r_end) do
+      local r1, c1, r2, c2 = node:range()
+      local hl_group = "@" .. query.captures[id]
 
-    -- Handle single-line captures
-    if r1 == r2 then
-      local line_num = r1 + 1 -- 1-based
-      if not result[line_num] then
-        result[line_num] = {}
-      end
-      table.insert(result[line_num], { start_col = c1 + 1, end_col = c2, hl_group = hl_group })
-    else
-      -- Multi-line capture: split across lines
-      for row = r1, r2 do
-        local line_num = row + 1
-        local line_text = lines[line_num] or ""
-        if not result[line_num] then
-          result[line_num] = {}
+      -- Handle single-line captures
+      if r1 == r2 then
+        local line_num = r1 + 1 -- 1-based
+        if line_num >= r_start and line_num <= r_end and #(lines[line_num] or "") <= MAX_SYNTAX_LINE_BYTES then
+          if not result[line_num] then
+            result[line_num] = {}
+          end
+          table.insert(result[line_num], { start_col = c1 + 1, end_col = c2, hl_group = hl_group })
         end
+      else
+        -- Multi-line capture: split across lines within target range
+        local first_row = math.max(r1, r_start - 1)
+        local last_row = math.min(r2, r_end - 1)
+        for row = first_row, last_row do
+          local line_num = row + 1
+          local line_text = lines[line_num] or ""
+          if #line_text <= MAX_SYNTAX_LINE_BYTES then
+            if not result[line_num] then
+              result[line_num] = {}
+            end
 
-        local sc = (row == r1) and (c1 + 1) or 1
-        local ec = (row == r2) and c2 or #line_text
-        if ec >= sc then
-          table.insert(result[line_num], { start_col = sc, end_col = ec, hl_group = hl_group })
+            local sc = (row == r1) and (c1 + 1) or 1
+            local ec = (row == r2) and c2 or #line_text
+            if ec >= sc then
+              table.insert(result[line_num], { start_col = sc, end_col = ec, hl_group = hl_group })
+            end
+          end
         end
       end
     end
@@ -149,6 +234,13 @@ end
 -- Returns: array of {text, hl_group} chunks suitable for virt_lines
 local function build_highlighted_virt_line(line_text, char_ranges, syntax_hls, base_hl)
   base_hl = base_hl or "CodeDiffLineDelete"
+  if #line_text == 0 or #line_text > MAX_SYNTAX_LINE_BYTES then
+    return {
+      { line_text, base_hl },
+      { string.rep(" ", 300), base_hl },
+    }
+  end
+
   -- Build position-to-syntax-hl map for quick lookup
   local syntax_at = {}
   if syntax_hls then
@@ -172,12 +264,6 @@ local function build_highlighted_virt_line(line_text, char_ranges, syntax_hls, b
 
   -- Build chunks by walking through the line, grouping consecutive positions
   -- with the same effective highlight
-  if #line_text == 0 then
-    return {
-      { "", base_hl },
-      { string.rep(" ", 300), base_hl },
-    }
-  end
 
   local chunks = {}
   local chunk_start = 1
@@ -391,9 +477,21 @@ function M.render_inline_diff(bufnr, diff_result, original_lines, modified_lines
     return
   end
 
-  -- Compute syntax highlights for original lines (for virt_line coloring)
-  local filetype = opts and opts.filetype or (vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].filetype or nil)
-  local syntax_hls = M.compute_syntax_highlights(original_lines, filetype)
+  -- Only compute syntax highlights when deleted lines exist, scoped to those hunks
+  local deleted_ranges = {}
+  for _, mapping in ipairs(diff_result.changes) do
+    local orig_start = mapping.original.start_line
+    local orig_end = mapping.original.end_line
+    if orig_end > orig_start then
+      table.insert(deleted_ranges, { orig_start, orig_end - 1 })
+    end
+  end
+
+  local syntax_hls = {}
+  if #deleted_ranges > 0 then
+    local filetype = opts and opts.filetype or (vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].filetype or nil)
+    syntax_hls = M.compute_syntax_highlights(original_lines, filetype, deleted_ranges)
+  end
 
   local buf_line_count = vim.api.nvim_buf_line_count(bufnr)
   local highlight_priority = config.options.diff.highlight_priority
@@ -415,7 +513,7 @@ function M.render_inline_diff(bufnr, diff_result, original_lines, modified_lines
 
       for orig_line = orig_start, orig_end - 1 do
         local line_text = original_lines[orig_line] or ""
-        local char_ranges = get_char_ranges_for_orig_line(mapping.inner_changes, orig_line, original_lines)
+        local char_ranges = #line_text <= MAX_SYNTAX_LINE_BYTES and get_char_ranges_for_orig_line(mapping.inner_changes, orig_line, original_lines) or nil
         local line_syntax = syntax_hls[orig_line]
         local chunks = build_highlighted_virt_line(line_text, char_ranges, line_syntax)
         table.insert(virt_lines, chunks)
