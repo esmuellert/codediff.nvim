@@ -100,6 +100,11 @@ end
 --- Hide the split (closes window, preserves buffer)
 function Split:hide()
   if self.winid and vim.api.nvim_win_is_valid(self.winid) then
+    if self._position == "left" or self._position == "right" then
+      self._size = vim.api.nvim_win_get_width(self.winid)
+    else
+      self._size = vim.api.nvim_win_get_height(self.winid)
+    end
     vim.api.nvim_win_hide(self.winid)
     self.winid = nil
   end

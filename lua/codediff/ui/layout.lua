@@ -8,7 +8,8 @@ local config = require("codediff.config")
 --- Arrange all windows in a codediff tabpage
 --- Call this after any structural window change (create, toggle, conflict setup)
 --- @param tabpage number
-function M.arrange(tabpage)
+--- @param opts? { restore_pinned?: boolean }
+function M.arrange(tabpage, opts)
   local session = lifecycle.get_session(tabpage)
   if not session then
     return
@@ -28,31 +29,61 @@ function M.arrange(tabpage)
   local panel_config = config.options[panel_name] or {}
   local panel_position = panel_config.position or "left"
 
-  -- Step 1: Pin panel size (fixed element)
-  if panel_visible then
-    if panel_position == "left" then
-      vim.api.nvim_win_set_width(panel_win, panel_config.width)
-    else
-      vim.api.nvim_win_set_height(panel_win, panel_config.height)
-    end
-  end
-
   local orig_valid = original_win and vim.api.nvim_win_is_valid(original_win)
   local mod_valid = modified_win and vim.api.nvim_win_is_valid(modified_win)
   local is_single_diff_window = session.layout == "inline" or original_win == modified_win
+  local is_single_pane = session.single_pane or is_single_diff_window or (orig_valid ~= mod_valid)
+
+  local has_result = result_win and vim.api.nvim_win_is_valid(result_win)
+  local result_position = config.options.diff.conflict_result_position
+  local result_is_center = has_result and result_position == "center"
+
+  -- Preserve the user's current panel size across file switches while
+  -- allowing VimResized to restore the last pinned size, clamped to terminal bounds.
+  local panel_size
+  if panel_visible then
+    local desired_size
+    if opts and opts.restore_pinned then
+      desired_size = panel._pinned_size or (panel_position == "left" and panel_config.width or panel_config.height)
+    elseif panel._pinned_size == nil then
+      desired_size = panel_position == "left" and panel_config.width or panel_config.height
+      panel._pinned_size = desired_size
+    else
+      desired_size = panel_position == "left" and vim.api.nvim_win_get_width(panel_win) or vim.api.nvim_win_get_height(panel_win)
+      panel._pinned_size = desired_size
+    end
+
+    if panel_position == "left" then
+      local min_remainder = is_single_pane and 2 or (result_is_center and 6 or 4)
+      local max_width = math.max(1, vim.o.columns - min_remainder)
+      panel_size = math.max(1, math.min(desired_size, max_width))
+    else
+      local max_height = math.max(1, vim.o.lines - 4)
+      panel_size = math.max(1, math.min(desired_size, max_height))
+    end
+  end
+
+  -- Step 1: Pin panel size (fixed element)
+  if panel_visible then
+    if panel_position == "left" then
+      vim.api.nvim_win_set_width(panel_win, panel_size)
+    else
+      vim.api.nvim_win_set_height(panel_win, panel_size)
+    end
+  end
 
   -- Single-pane mode: one diff window takes all available space
-  if session.single_pane or is_single_diff_window or (orig_valid ~= mod_valid) then
+  if is_single_pane then
     local sole_win = orig_valid and original_win or (mod_valid and modified_win or nil)
     if sole_win then
       if panel_visible then
         if panel_position == "left" then
-          vim.api.nvim_win_set_width(panel_win, panel_config.width)
+          vim.api.nvim_win_set_width(panel_win, panel_size)
           -- Explicitly set diff window to fill remainder
-          local remainder = vim.o.columns - panel_config.width - 1
+          local remainder = math.max(1, vim.o.columns - panel_size - 1)
           vim.api.nvim_win_set_width(sole_win, remainder)
         else
-          vim.api.nvim_win_set_height(panel_win, panel_config.height)
+          vim.api.nvim_win_set_height(panel_win, panel_size)
           -- Diff window takes full width
           vim.api.nvim_win_set_width(sole_win, vim.o.columns)
         end
@@ -66,13 +97,9 @@ function M.arrange(tabpage)
     return
   end
 
-  local has_result = result_win and vim.api.nvim_win_is_valid(result_win)
-
   -- Step 2: Collect diff windows and sum their current widths
   -- In center layout, result is a sibling column — include it
   -- In bottom layout, result is in a separate row — exclude it
-  local result_position = config.options.diff.conflict_result_position
-  local result_is_center = has_result and result_position == "center"
 
   local available = vim.api.nvim_win_get_width(original_win) + vim.api.nvim_win_get_width(modified_win)
   if result_is_center then
@@ -113,9 +140,9 @@ function M.arrange(tabpage)
   -- Step 5: Re-pin panel size (undo disturbance from step 4)
   if panel_visible then
     if panel_position == "left" then
-      vim.api.nvim_win_set_width(panel_win, panel_config.width)
+      vim.api.nvim_win_set_width(panel_win, panel_size)
     else
-      vim.api.nvim_win_set_height(panel_win, panel_config.height)
+      vim.api.nvim_win_set_height(panel_win, panel_size)
     end
   end
 end
