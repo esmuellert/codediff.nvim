@@ -245,7 +245,7 @@ function M.setup_autocmds()
         return
       end
       for tabpage, _ in pairs(session.get_active_diffs()) do
-        pcall(layout.arrange, tabpage)
+        pcall(layout.arrange, tabpage, { restore_pinned = true })
       end
     end,
   })

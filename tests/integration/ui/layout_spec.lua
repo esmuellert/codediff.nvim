@@ -11,10 +11,7 @@ local path = require("codediff.core.path")
 local WIDTH_TOLERANCE = 2
 
 local function assert_width_near(expected, actual, msg)
-  assert.is_true(
-    math.abs(expected - actual) <= WIDTH_TOLERANCE,
-    (msg or "") .. " expected ~" .. expected .. " got " .. actual
-  )
+  assert.is_true(math.abs(expected - actual) <= WIDTH_TOLERANCE, (msg or "") .. " expected ~" .. expected .. " got " .. actual)
 end
 
 local function assert_whole_file_highlight(bufnr, expected_group)
@@ -481,10 +478,7 @@ describe("Layout Manager", function()
     assert.are.equal(panel_width, panel_w, "Panel width should be preserved")
     -- With 1:2:1 ratio, result should be ~2x the side panes
     assert_width_near(orig_w, mod_w, "Side panes should be equal (1:_:1):")
-    assert.is_true(
-      result_w >= orig_w * 1.5,
-      "Result should be ~2x side panes (1:2:1): result=" .. result_w .. " side=" .. orig_w
-    )
+    assert.is_true(result_w >= orig_w * 1.5, "Result should be ~2x side panes (1:2:1): result=" .. result_w .. " side=" .. orig_w)
 
     cleanup_mock_session(tabpage)
   end)
@@ -923,7 +917,7 @@ describe("Layout Manager", function()
     -- Write a temp file to load (use OS-appropriate temp dir)
     local tmp_dir = vim.fn.has("win32") == 1 and (vim.fn.getenv("TEMP") or "C:\\Windows\\Temp") or "/tmp"
     local tmp_file = tmp_dir .. "/test_untracked_layout.txt"
-    vim.fn.writefile({"content"}, tmp_file)
+    vim.fn.writefile({ "content" }, tmp_file)
 
     local side_by_side = require("codediff.ui.view.side_by_side")
     side_by_side.show_untracked_file(tabpage, tmp_file)
@@ -1165,8 +1159,8 @@ describe("Layout Manager", function()
     local mod_buf = vim.api.nvim_get_current_buf()
 
     -- Both buffers have empty content (simulating empty files)
-    vim.api.nvim_buf_set_lines(orig_buf, 0, -1, false, {""})
-    vim.api.nvim_buf_set_lines(mod_buf, 0, -1, false, {""})
+    vim.api.nvim_buf_set_lines(orig_buf, 0, -1, false, { "" })
+    vim.api.nvim_buf_set_lines(mod_buf, 0, -1, false, { "" })
 
     create_mock_session(tabpage, {
       original_win = orig_win,
@@ -1243,5 +1237,149 @@ describe("Layout Manager", function()
 
     cleanup_mock_session(tabpage)
     pcall(panel.split.unmount, panel.split)
+  end)
+
+  -- Regression tests: #594 — preserve user-resized panel dimensions across arrange()
+  it("preserves resized left panel width across arrange() and VimResized (regression: #594)", function()
+    local saved_columns = vim.o.columns
+    vim.o.columns = 140
+
+    local panel_width = 30
+    config.options.explorer = { position = "left", width = panel_width }
+
+    vim.cmd("tabnew")
+    local tabpage = vim.api.nvim_get_current_tabpage()
+    local orig_win = vim.api.nvim_get_current_win()
+    local orig_buf = vim.api.nvim_get_current_buf()
+    vim.cmd("vsplit")
+    local mod_win = vim.api.nvim_get_current_win()
+    local mod_buf = vim.api.nvim_get_current_buf()
+
+    local panel = create_panel_split("left", panel_width)
+
+    local session_mod = require("codediff.ui.lifecycle.session")
+    session_mod.create_session(tabpage, {
+      panel = { name = "explorer" },
+      git_root = "/tmp",
+      original = "",
+      modified = "",
+    }, {
+      original_bufnr = orig_buf,
+      modified_bufnr = mod_buf,
+      original_win = orig_win,
+      modified_win = mod_win,
+      lines_diff = {},
+    })
+    require("codediff.ui.lifecycle.accessors").set_panel_view(tabpage, panel)
+    require("codediff.ui.lifecycle.cleanup").setup_autocmds()
+
+    -- Initial arrange pins configured width
+    layout.arrange(tabpage)
+    assert.are.equal(panel_width, vim.api.nvim_win_get_width(panel.winid))
+
+    -- User resizes explorer wider
+    local custom_width = 55
+    vim.api.nvim_win_set_width(panel.winid, custom_width)
+    layout.arrange(tabpage)
+
+    assert.are.equal(custom_width, vim.api.nvim_win_get_width(panel.winid), "Custom panel width should be preserved on arrange()")
+    local orig_w = vim.api.nvim_win_get_width(orig_win)
+    local mod_w = vim.api.nvim_win_get_width(mod_win)
+    assert_width_near(orig_w, mod_w, "Diff panes should equalize remaining space:")
+
+    -- Terminal resize should restore the user's custom width, not default config width
+    vim.api.nvim_win_set_width(panel.winid, 90)
+    vim.cmd("doautocmd VimResized")
+    vim.wait(50)
+    assert.are.equal(custom_width, vim.api.nvim_win_get_width(panel.winid), "VimResized should restore custom panel width")
+
+    cleanup_mock_session(tabpage)
+    pcall(panel.split.unmount, panel.split)
+    vim.o.columns = saved_columns
+  end)
+
+  it("preserves resized bottom panel height across arrange() (regression: #594)", function()
+    local saved_lines = vim.o.lines
+    vim.o.lines = 50
+
+    local panel_height = 10
+    config.options.explorer = { position = "bottom", height = panel_height }
+
+    vim.cmd("tabnew")
+    local tabpage = vim.api.nvim_get_current_tabpage()
+    local orig_win = vim.api.nvim_get_current_win()
+    local orig_buf = vim.api.nvim_get_current_buf()
+    vim.cmd("vsplit")
+    local mod_win = vim.api.nvim_get_current_win()
+    local mod_buf = vim.api.nvim_get_current_buf()
+
+    local panel = create_panel_split("bottom", panel_height)
+
+    create_mock_session(tabpage, {
+      panel = { name = "explorer" },
+      original_win = orig_win,
+      modified_win = mod_win,
+      original_bufnr = orig_buf,
+      modified_bufnr = mod_buf,
+      panel_obj = panel,
+    })
+
+    layout.arrange(tabpage)
+    assert.are.equal(panel_height, vim.api.nvim_win_get_height(panel.winid))
+
+    local custom_height = 20
+    vim.api.nvim_win_set_height(panel.winid, custom_height)
+    layout.arrange(tabpage)
+
+    assert.are.equal(custom_height, vim.api.nvim_win_get_height(panel.winid), "Custom bottom panel height should be preserved on arrange()")
+
+    cleanup_mock_session(tabpage)
+    pcall(panel.split.unmount, panel.split)
+    vim.o.lines = saved_lines
+  end)
+
+  it("clamps oversized panel width safely when terminal shrinks (regression: #594)", function()
+    local saved_columns = vim.o.columns
+    vim.o.columns = 120
+
+    local panel_width = 30
+    config.options.explorer = { position = "left", width = panel_width }
+
+    vim.cmd("tabnew")
+    local tabpage = vim.api.nvim_get_current_tabpage()
+    local orig_win = vim.api.nvim_get_current_win()
+    local orig_buf = vim.api.nvim_get_current_buf()
+    vim.cmd("vsplit")
+    local mod_win = vim.api.nvim_get_current_win()
+    local mod_buf = vim.api.nvim_get_current_buf()
+
+    local panel = create_panel_split("left", panel_width)
+
+    create_mock_session(tabpage, {
+      panel = { name = "explorer" },
+      original_win = orig_win,
+      modified_win = mod_win,
+      original_bufnr = orig_buf,
+      modified_bufnr = mod_buf,
+      panel_obj = panel,
+    })
+
+    layout.arrange(tabpage)
+    vim.api.nvim_win_set_width(panel.winid, 70)
+    layout.arrange(tabpage)
+    assert.are.equal(70, vim.api.nvim_win_get_width(panel.winid))
+
+    -- Shrink terminal narrower than panel width
+    vim.o.columns = 50
+    layout.arrange(tabpage)
+
+    local clamped_w = vim.api.nvim_win_get_width(panel.winid)
+    assert.is_true(clamped_w <= 46, "Panel width should be clamped below columns - 4, got " .. clamped_w)
+    assert.is_true(vim.api.nvim_win_get_width(orig_win) >= 1)
+    assert.is_true(vim.api.nvim_win_get_width(mod_win) >= 1)
+
+    cleanup_mock_session(tabpage)
+    pcall(panel.split.unmount, panel.split)
+    vim.o.columns = saved_columns
   end)
 end)
