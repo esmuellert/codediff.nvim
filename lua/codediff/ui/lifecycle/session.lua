@@ -149,6 +149,38 @@ function M.create_session(tabpage, session_config, panes)
   -- Setup tab autocmds
   local tab_augroup = vim.api.nvim_create_augroup("codediff_lifecycle_tab_" .. tabpage, { clear = true })
 
+  -- The mouse wheel scrolls the window under the pointer, but Neovim syncs
+  -- 'scrollbind' only from the current window. Replay the sync from a pane
+  -- scrolled without focus, so hovering a fresh view scrolls its peers too.
+  vim.api.nvim_create_autocmd("WinScrolled", {
+    group = tab_augroup,
+    callback = function()
+      local sess = active_diffs[tabpage]
+      if not sess or vim.api.nvim_get_current_tabpage() ~= tabpage then
+        return
+      end
+
+      local current_win = vim.api.nvim_get_current_win()
+      for id, delta in pairs(vim.v.event) do
+        local win = tonumber(id)
+        if
+          win
+          and win ~= current_win
+          and delta.topline ~= 0
+          and (win == sess.original_win or win == sess.modified_win or win == sess.result_win)
+          and vim.api.nvim_win_is_valid(win)
+          and vim.wo[win].scrollbind
+        then
+          -- A no-op normal command runs the native scrollbind check with this
+          -- pane as curwin, which keeps the panes' relative offset intact.
+          vim.api.nvim_win_call(win, function()
+            vim.cmd([[execute "normal! \<Ignore>"]])
+          end)
+        end
+      end
+    end,
+  })
+
   -- Re-disable inlay hints when LSP attaches (LazyVim/distributions may re-enable them)
   if config.options.diff.disable_inlay_hints then
     vim.api.nvim_create_autocmd("LspAttach", {
