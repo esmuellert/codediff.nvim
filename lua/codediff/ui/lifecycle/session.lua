@@ -232,6 +232,17 @@ function M.create_session(tabpage, session_config, panes)
     end,
   })
 
+  -- Scroll the other panes sideways with the one that scrolled
+  vim.api.nvim_create_autocmd("WinScrolled", {
+    group = tab_augroup,
+    callback = function()
+      local sess = active_diffs[tabpage]
+      if sess and vim.api.nvim_get_current_tabpage() == tabpage then
+        require("codediff.ui.lifecycle.hscroll").sync(sess)
+      end
+    end,
+  })
+
   vim.api.nvim_create_autocmd("TabLeave", {
     group = tab_augroup,
     callback = function()

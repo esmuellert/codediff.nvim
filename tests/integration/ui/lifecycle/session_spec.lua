@@ -715,4 +715,60 @@ describe("Render Lifecycle", function()
     vim.api.nvim_buf_delete(left_buf, {force = true})
     vim.api.nvim_buf_delete(right_buf, {force = true})
   end)
+
+  -- Side-by-side panes scroll sideways together (#359), even when the other pane's cursor
+  -- is on a line shorter than the scroll, as it often is after hunk navigation
+  it("Scrolls the other pane sideways with the one that scrolled", function()
+    local long = string.rep("x", 300)
+    local left_buf = vim.api.nvim_create_buf(false, true)
+    local right_buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(left_buf, 0, -1, false, {long, "short"})
+    vim.api.nvim_buf_set_lines(right_buf, 0, -1, false, {long, "short"})
+
+    vim.cmd('tabnew')
+    local tabpage = vim.api.nvim_get_current_tabpage()
+    vim.cmd('vsplit')
+    local left_win = vim.api.nvim_get_current_win()
+    vim.cmd('wincmd l')
+    local right_win = vim.api.nvim_get_current_win()
+    vim.api.nvim_win_set_buf(left_win, left_buf)
+    vim.api.nvim_win_set_buf(right_win, right_buf)
+    vim.wo[left_win].wrap = false
+    vim.wo[right_win].wrap = false
+
+    lifecycle.create_session(tabpage, {
+      original = "test_file1.txt",
+      modified = "test_file2.txt",
+      original_revision = "WORKING",
+      modified_revision = "WORKING",
+    }, {
+      original_bufnr = left_buf,
+      modified_bufnr = right_buf,
+      original_win = left_win,
+      modified_win = right_win,
+      lines_diff = diff.compute_diff({long, "short"}, {long, "short"}),
+    })
+
+    local function leftcol(win)
+      return vim.api.nvim_win_call(win, function() return vim.fn.winsaveview().leftcol end)
+    end
+
+    vim.api.nvim_win_set_cursor(left_win, {2, 0})
+    vim.api.nvim_set_current_win(right_win)
+    vim.cmd('normal! 40zl')
+    -- WinScrolled only fires on its own when a UI redraws
+    vim.api.nvim_exec_autocmds("WinScrolled", {modeline = false})
+
+    assert.equal(40, leftcol(left_win), "the other pane should scroll to the same column")
+    assert.are.same({2, 0}, vim.api.nvim_win_get_cursor(left_win), "the other pane's cursor should stay put")
+
+    vim.cmd('normal! 30zh')
+    vim.api.nvim_exec_autocmds("WinScrolled", {modeline = false})
+    assert.equal(10, leftcol(left_win), "scrolling back should follow too")
+
+    lifecycle.cleanup(tabpage)
+    vim.cmd('tabclose')
+    vim.api.nvim_buf_delete(left_buf, {force = true})
+    vim.api.nvim_buf_delete(right_buf, {force = true})
+  end)
 end)
