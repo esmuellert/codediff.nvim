@@ -592,26 +592,65 @@ Override in your config or colorscheme:
 ==============================================================================
 LUA API                                                   *codediff-lua-api*
 
-Primary entry point:
->lua
-  require("codediff").setup({ ... })
-<
+`require("codediff")` exposes the supported public Lua API for companion
+plugins and advanced configurations:
 
-Advanced usage (internal modules):
->lua
-  local diff = require("codediff.diff")
-  local render = require("codediff.ui")
-  local git = require("codediff.git")
-<
+`setup({opts})`                                             *codediff.setup()*
+    Apply CodeDiff configuration and initialize highlight groups.
+
+`open({opts})`                                               *codediff.open()*
+    Programmatically open a CodeDiff session. Supported fields in `{opts}`:
+      `git_root` / `cwd`     Repository root or working directory
+      `original_revision`    Original git revision (e.g., `"HEAD"`, SHA)
+      `modified_revision`    Modified git revision (e.g., `"WORKING"`, `":0"`)
+      `path`                 File path to focus or diff
+      `layout`               `"side-by-side"` or `"inline"`
+      `mode`                 `"explorer"` (default), `"file"`, or `"history"`
+      `staged`               Boolean; open staged-only explorer (`--staged`)
+
+`get_session([tabpage])`                              *codediff.get_session()*
+    Return a read-only snapshot table for `tabpage` (defaults to current),
+    or `nil` if not a CodeDiff tab. Fields: `tabpage`, `git_root`, `layout`,
+    `mode`, `original`, `modified` (`{ bufnr, winid, path, revision }`),
+    `result` (`{ bufnr, winid }` in conflict mode), `explorer` (`{ bufnr,
+    winid }`), and `changes` (copied hunk ranges).
+
+`get_files([tabpage])`                                  *codediff.get_files()*
+    Return a copied list of `{ path, old_path, group, status }` entries in
+    the explorer or history panel, or `{}` if none.
+
+`select_file({path}, [opts])`                          *codediff.select_file()*
+    Select `{path}` in the active explorer or history panel (`opts` supports
+    `group` and `tabpage`). Returns boolean success.
+
+`jump_to({opts})`                                         *codediff.jump_to()*
+    Jump cursor and focus to `{ side = "original"|"modified"|"result", line,
+    col?, path?, group?, tabpage? }`. If `path` differs from the active file,
+    selects it and jumps once rendered. Returns boolean success.
+
+`set_keymap({tabpage}, {mode}, {lhs}, {rhs}, [opts])`  *codediff.set_keymap()*
+    Register a tab-scoped keymap via CodeDiff's keymap registry so it cleans
+    up and restores prior mappings when the CodeDiff tab closes.
+
+`refresh([tabpage])`                                      *codediff.refresh()*
+    Trigger a refresh of the active CodeDiff session. Returns boolean.
+
+`parse_url({url})`                                      *codediff.parse_url()*
+    Parse a `codediff:///` virtual buffer URL and return `{ git_root,
+    revision, path }`, or `nil` if invalid.
+
+`next_hunk()` / `prev_hunk()`     Navigate between hunks in the diff view.
+`next_file()` / `prev_file()`     Navigate between files (or commits).
 
 ==============================================================================
 USER AUTOCMD EVENTS                                     *codediff-events*
 
 CodeDiff emits User autocmd events at key lifecycle points:
 
-*CodeDiffOpen*    Fired after the diff view is fully ready.
-*CodeDiffClose*   Fired before cleanup starts.
+*CodeDiffOpen*        Fired after the diff view is fully ready.
+*CodeDiffClose*       Fired before cleanup starts.
 *CodeDiffFileSelect*  Fired when a file is selected in explorer.
+*CodeDiffRender*      Fired after diff computation and rendering complete.
 
 All events pass a `data` table accessible via the autocmd callback's
 `args.data` field:
@@ -624,6 +663,13 @@ All events pass a `data` table accessible via the autocmd callback's
     `tabpage`   Tab page ID of the diff session.
     `path`      Relative file path selected.
     `status`    Git status code (e.g., "M", "A", "D").
+
+  CodeDiffRender:
+    `tabpage`         Tab page ID of the diff session.
+    `path`            Rendered file path (or `nil`).
+    `original_bufnr`  Original buffer number.
+    `modified_bufnr`  Modified buffer number.
+    `layout`          `"side-by-side"` or `"inline"`.
 
 Example: Hide tabline while CodeDiff is open:
 >lua

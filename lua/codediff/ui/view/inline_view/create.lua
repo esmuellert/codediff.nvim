@@ -266,6 +266,8 @@ function M.create(session_config, filetype, on_ready)
     -- not to a layout.
     require("codediff.ui.follow_working_file").enable(tabpage, original_is_virtual, modified_is_virtual)
 
+    require("codediff.ui.view.render").emit_render(tabpage)
+
     if on_ready then
       on_ready()
     end

@@ -210,6 +210,8 @@ local function render_conflict_view(ctx)
         require("codediff.ui.conflict").setup_keymaps(tabpage)
       end
 
+      render.emit_render(tabpage)
+
       if ctx.on_ready then
         ctx.on_ready()
       end
@@ -250,6 +252,8 @@ local function render_diff_view(ctx)
 
   setup_all_keymaps(tabpage, original_info.bufnr, modified_info.bufnr, false)
   require("codediff.ui.follow_working_file").enable(tabpage, ctx.original_is_virtual, ctx.modified_is_virtual)
+
+  render.emit_render(tabpage)
 
   if ctx.on_ready then
     ctx.on_ready()

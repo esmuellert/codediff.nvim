@@ -635,12 +635,20 @@ git difftool main feature-branch
 | Function | Description |
 |----------|-------------|
 | `setup(opts)` | Apply CodeDiff configuration |
+| `open(opts)` | Programmatically open a CodeDiff session (`git_root`, `original_revision`, `modified_revision`, `path`, `layout`, `mode`, `staged`) |
+| `get_session(tabpage?)` | Return a read-only snapshot (`tabpage`, `git_root`, `layout`, `mode`, `original`, `modified`, `result`, `explorer`, `changes`) or `nil` |
+| `get_files(tabpage?)` | Return a copied list of `{ path, old_path, group, status }` entries in the active panel |
+| `select_file(path, opts?)` | Select a file in the active explorer/history panel (`opts = { group?, tabpage? }`) |
+| `jump_to(opts)` | Jump cursor/focus to `{ side, line, col?, path?, group?, tabpage? }` |
+| `set_keymap(tabpage, mode, lhs, rhs, opts?)` | Register a tab-scoped keymap that cleans up when the CodeDiff tab closes |
+| `refresh(tabpage?)` | Trigger a refresh of the active CodeDiff session |
+| `parse_url(url)` | Parse a `codediff:///` virtual buffer URL into `{ git_root, revision, path }` |
 | `next_hunk()` | Move to the next hunk |
 | `prev_hunk()` | Move to the previous hunk |
 | `next_file()` | Move to the next file, or the next commit in single-file history |
 | `prev_file()` | Move to the previous file, or the previous commit in single-file history |
 
-The navigation functions return `true` when navigation succeeds and `false` otherwise. Modules under `codediff.core` and `codediff.ui` are internal and are not part of the supported API.
+The navigation functions return `true` when navigation succeeds and `false` otherwise. Modules under `codediff.core` and `codediff.ui` are internal and are not part of the supported API. See `:help codediff-lua-api` for full details.
 
 #### User Autocmd Events
 
@@ -651,6 +659,7 @@ CodeDiff emits `User` autocmd events for view lifecycle changes:
 | `CodeDiffOpen` | When a CodeDiff view opens | `tabpage`, `mode` |
 | `CodeDiffClose` | Before cleanup starts | `tabpage`, `mode` |
 | `CodeDiffFileSelect` | When a file is selected in the Explorer | `tabpage`, `path`, `status` |
+| `CodeDiffRender` | After diff computation and rendering complete | `tabpage`, `path`, `original_bufnr`, `modified_bufnr`, `layout` |
 
 `mode` is one of `"explorer"`, `"standalone"`, or `"history"`.
 

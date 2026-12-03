@@ -147,6 +147,9 @@ local function show_single_file(tabpage, opts)
   if keep_win and vim.api.nvim_win_is_valid(keep_win) then
     welcome_window.sync_later(keep_win)
   end
+  if opts.highlight ~= false then
+    require("codediff.ui.view.render").emit_render(tabpage)
+  end
 end
 
 -- Load a real file from disk, return bufnr

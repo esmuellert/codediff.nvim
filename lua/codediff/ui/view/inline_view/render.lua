@@ -58,6 +58,7 @@ function M.rerender(tabpage)
   local lines_diff = render.render_diff(original_bufnr, modified_bufnr, original_lines, modified_lines, "inline")
   if lines_diff then
     lifecycle.update_diff_result(tabpage, lines_diff)
+    render.emit_render(tabpage)
   end
 end
 

@@ -105,6 +105,8 @@ local function commit_update(tabpage, session_config, orig_buf, mod_buf, lines_d
   if saved_current_win and vim.api.nvim_win_is_valid(saved_current_win) then
     vim.api.nvim_set_current_win(saved_current_win)
   end
+
+  require("codediff.ui.view.render").emit_render(tabpage)
 end
 
 ---@param tabpage number
