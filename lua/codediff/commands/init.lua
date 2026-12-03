@@ -70,6 +70,25 @@ local function complete_dirs(ctx)
   return vim.fn.getcompletion(ctx.arg_lead or "", "dir")
 end
 
+-- Completor: file paths and git revisions (deduplicated).
+local function complete_files_or_revisions(ctx)
+  local seen = {}
+  local out = {}
+  for _, item in ipairs(complete_files(ctx)) do
+    if not seen[item] then
+      seen[item] = true
+      table.insert(out, item)
+    end
+  end
+  for _, item in ipairs(complete_revisions(ctx)) do
+    if not seen[item] then
+      seen[item] = true
+      table.insert(out, item)
+    end
+  end
+  return out
+end
+
 -- Build the :CodeDiff command tree.
 
 -- Build the :CodeDiff command tree.
@@ -180,7 +199,7 @@ local function build_app()
 
   app:subcommand(pr_command)
 
-  app:subcommand(ap.Command.new("file"):arg(Arg.new("a"):completor(complete_revisions)):arg(Arg.new("b"):completor(complete_files)):handler(function(m)
+  app:subcommand(ap.Command.new("file"):arg(Arg.new("a"):completor(complete_files_or_revisions)):arg(Arg.new("b"):completor(complete_files_or_revisions)):handler(function(m)
     local go = parse.to_global_opts(m)
     local a, b = m:get_one("a"), m:get_one("b")
     if a and b then
