@@ -229,6 +229,20 @@ local function apply_folds(session, tabpage)
   setup_fold_sync(session, tabpage)
 end
 
+--- Suspend compact folds while swapping buffers; apply_folds() re-enables them.
+--- @param tabpage number
+function M.suspend(tabpage)
+  local session = lifecycle.get_session(tabpage)
+  if not session or not session.compact_mode then
+    return
+  end
+  for _, entry in ipairs(pane_entries(session)) do
+    if entry.win and vim.api.nvim_win_is_valid(entry.win) then
+      vim.wo[entry.win].foldenable = false
+    end
+  end
+end
+
 --- Remove compact folds and restore the fold state captured by enable().
 --- Unlike disable(), this keeps the session preference intact so a file with
 --- no hunks only suspends compact mode until a foldable diff is shown again.

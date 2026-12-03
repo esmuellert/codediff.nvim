@@ -11,6 +11,7 @@ local render = require("codediff.ui.view.render")
 local conflict_view = require("codediff.ui.conflict.view")
 local view_keymaps = require("codediff.ui.view.keymaps")
 local welcome_window = require("codediff.ui.view.welcome_window")
+local compact = require("codediff.ui.view.compact")
 
 local is_virtual_revision = helpers.is_virtual_revision
 local prepare_buffer = helpers.prepare_buffer
@@ -143,6 +144,9 @@ function M.update(tabpage, session_config, auto_scroll_to_first_hunk)
   -- Clear highlights from old buffers (before they're replaced/deleted)
   lifecycle.clear_highlights(old_original_buf)
   lifecycle.clear_highlights(old_modified_buf)
+
+  -- Prevent stale compact folds from being evaluated during buffer swap
+  compact.suspend(tabpage)
 
   -- Clear stored_diff_result to signal that an update is in progress
   lifecycle.update_diff_result(tabpage, nil)
