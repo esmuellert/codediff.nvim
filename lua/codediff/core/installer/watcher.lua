@@ -27,6 +27,22 @@ local function executable_path(versioned)
   return join(install_root(), executable_name(versioned))
 end
 
+local function cleanup_old_binaries(install_dir, current_name)
+  local handle = uv.fs_scandir(install_dir)
+  if not handle then
+    return
+  end
+  while true do
+    local name, entry_type = uv.fs_scandir_next(handle)
+    if not name then
+      break
+    end
+    if entry_type ~= "directory" and entry_type ~= "link" and name ~= current_name and name:match("^codediff%-watcher_") then
+      pcall(os.remove, join(install_dir, name))
+    end
+  end
+end
+
 local function finish(path, err)
   installing = false
   if path then
@@ -121,6 +137,7 @@ local function install_watcher()
   local renamed, rename_error = uv.fs_rename(staged_binary, binary_path)
   cleanup()
   if renamed or vim.fn.filereadable(binary_path) == 1 then
+    cleanup_old_binaries(install_dir, executable_name(true))
     return binary_path
   end
   return nil, "failed to install codediff-watcher: " .. tostring(rename_error)

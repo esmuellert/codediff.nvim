@@ -89,3 +89,129 @@ describe("shared native installer", function()
     assert.equals(0, notifications)
   end)
 end)
+
+describe("watcher old binary cleanup", function()
+  local original_watcher
+  local original_path_mod
+  local original_override
+  local original_no_auto_install
+  local original_notify
+  local original_download
+  local original_run
+  local original_exepath
+  local original_os_remove
+  local plugin_root
+  local extension
+
+  before_each(function()
+    original_watcher = package.loaded["codediff.core.installer.watcher"]
+    original_path_mod = package.loaded["codediff.core.path"]
+    original_override = vim.env.CODEDIFF_WATCHER_PATH
+    original_no_auto_install = vim.env.CODEDIFF_WATCHER_NO_AUTO_INSTALL
+    original_notify = vim.notify
+    original_download = install.download
+    original_run = install.run
+    original_exepath = vim.fn.exepath
+    original_os_remove = os.remove
+
+    vim.env.CODEDIFF_WATCHER_PATH = nil
+    vim.env.CODEDIFF_WATCHER_NO_AUTO_INSTALL = nil
+
+    plugin_root = vim.fn.tempname()
+    vim.fn.mkdir(plugin_root, "p")
+    extension = require("ffi").os == "Windows" and ".exe" or ""
+
+    package.loaded["codediff.core.path"] = {
+      get_plugin_root = function()
+        return plugin_root
+      end,
+    }
+    vim.notify = function() end
+    vim.fn.exepath = function()
+      return ""
+    end
+    install.download = function()
+      return true
+    end
+    install.run = function(cmd)
+      local destination
+      if cmd[1] == "tar" then
+        destination = cmd[5]
+      else
+        destination = cmd[4]:match("%-DestinationPath '([^']+)'")
+      end
+      vim.fn.writefile({ "new-watcher" }, destination .. "/codediff-watcher" .. extension)
+      return true
+    end
+
+    package.loaded["codediff.core.installer.watcher"] = nil
+  end)
+
+  after_each(function()
+    package.loaded["codediff.core.installer.watcher"] = original_watcher
+    package.loaded["codediff.core.path"] = original_path_mod
+    vim.env.CODEDIFF_WATCHER_PATH = original_override
+    vim.env.CODEDIFF_WATCHER_NO_AUTO_INSTALL = original_no_auto_install
+    vim.notify = original_notify
+    install.download = original_download
+    install.run = original_run
+    vim.fn.exepath = original_exepath
+    os.remove = original_os_remove
+    vim.fn.delete(plugin_root, "rf")
+  end)
+
+  it("removes old codediff-watcher_* binaries while preserving current binary and unrelated files", function()
+    local old_unix = plugin_root .. "/codediff-watcher_0.22.0"
+    local old_win = plugin_root .. "/codediff-watcher_0.23.1.exe"
+    local unrelated_lib = plugin_root .. "/libvscode_diff_0.23.2.so"
+    local unrelated_doc = plugin_root .. "/README.md"
+    local old_dir = plugin_root .. "/codediff-watcher_0.21.0"
+
+    vim.fn.writefile({ "old" }, old_unix)
+    vim.fn.writefile({ "old" }, old_win)
+    vim.fn.writefile({ "lib" }, unrelated_lib)
+    vim.fn.writefile({ "doc" }, unrelated_doc)
+    vim.fn.mkdir(old_dir, "p")
+
+    local watcher = require("codediff.core.installer.watcher")
+    local resolved_path, resolved_err
+    watcher.ensure(function(path, err)
+      resolved_path = path
+      resolved_err = err
+    end)
+
+    local expected = plugin_root .. "/codediff-watcher_" .. watcher.VERSION .. extension
+    assert.is_nil(resolved_err)
+    assert.equals(expected, resolved_path)
+    assert.equals(1, vim.fn.filereadable(expected))
+    assert.equals(0, vim.fn.filereadable(old_unix))
+    assert.equals(0, vim.fn.filereadable(old_win))
+    assert.equals(1, vim.fn.filereadable(unrelated_lib))
+    assert.equals(1, vim.fn.filereadable(unrelated_doc))
+    assert.equals(1, vim.fn.isdirectory(old_dir))
+  end)
+
+  it("does not fail installation when removing a locked old binary raises an error", function()
+    local locked_old = plugin_root .. "/codediff-watcher_0.22.0"
+    vim.fn.writefile({ "locked" }, locked_old)
+
+    os.remove = function(target)
+      if target == locked_old then
+        error("permission denied")
+      end
+      return original_os_remove(target)
+    end
+
+    local watcher = require("codediff.core.installer.watcher")
+    local resolved_path, resolved_err
+    watcher.ensure(function(path, err)
+      resolved_path = path
+      resolved_err = err
+    end)
+
+    local expected = plugin_root .. "/codediff-watcher_" .. watcher.VERSION .. extension
+    assert.is_nil(resolved_err)
+    assert.equals(expected, resolved_path)
+    assert.equals(1, vim.fn.filereadable(expected))
+  end)
+end)
