@@ -280,3 +280,91 @@ describe("Git output is free of line-ending warnings (#494)", function()
     assert.equals("false", vim.trim(repo.command({ "config", "--get", "core.autocrlf" })))
   end)
 end)
+
+describe("Non-UTF-8 revision decoding (#598)", function()
+  local repo, orig_fencs
+
+  before_each(function()
+    orig_fencs = vim.o.fileencodings
+    vim.o.fileencodings = "ucs-bom,utf-8,cp936,chinese,latin1"
+    git.clear_cache()
+    repo = h.create_temp_git_repo()
+  end)
+
+  after_each(function()
+    vim.o.fileencodings = orig_fencs
+    git.clear_cache()
+    if repo then
+      repo.cleanup()
+    end
+  end)
+
+  it("decodes CP936 revision content and avoids false diffs in inline and side-by-side views", function()
+    -- Line 1: "第一行中文", Line 2: "第二行旧内容", Line 3: "第三行中文" (in CP936)
+    local head_cp936 = table.concat({
+      string.char(0xb5, 0xda, 0xd2, 0xbb, 0xd0, 0xd0, 0xd6, 0xd0, 0xce, 0xc4),
+      string.char(0xb5, 0xda, 0xb6, 0xfe, 0xd0, 0xd0, 0xbe, 0xc9, 0xc4, 0xda, 0xc8, 0xdd),
+      string.char(0xb5, 0xda, 0xc8, 0xfd, 0xd0, 0xd0, 0xd6, 0xd0, 0xce, 0xc4),
+    }, "\n") .. "\n"
+    -- Working tree changes only line 2 to "第二行新内容" (in CP936)
+    local wt_cp936 = table.concat({
+      string.char(0xb5, 0xda, 0xd2, 0xbb, 0xd0, 0xd0, 0xd6, 0xd0, 0xce, 0xc4),
+      string.char(0xb5, 0xda, 0xb6, 0xfe, 0xd0, 0xd0, 0xd0, 0xc2, 0xc4, 0xda, 0xc8, 0xdd),
+      string.char(0xb5, 0xda, 0xc8, 0xfd, 0xd0, 0xd0, 0xd6, 0xd0, 0xce, 0xc4),
+    }, "\n") .. "\n"
+
+    local f = assert(io.open(repo.dir .. "/chinese.txt", "wb"))
+    f:write(head_cp936)
+    f:close()
+    repo.command({ "add", "chinese.txt" })
+    repo.commit("add cp936 file")
+
+    f = assert(io.open(repo.dir .. "/chinese.txt", "wb"))
+    f:write(wt_cp936)
+    f:close()
+
+    local err, lines = await(function(done)
+      git.get_file_content("HEAD", repo.dir, "chinese.txt", done)
+    end)
+    assert.is_nil(err)
+    assert.same({ "第一行中文", "第二行旧内容", "第三行中文" }, lines)
+
+    local view = require("codediff.ui.view")
+    local diff = require("codediff.core.diff")
+    local path = require("codediff.core.path")
+    local lifecycle = require("codediff.ui.lifecycle")
+    local highlights = require("codediff.ui.highlights")
+    highlights.setup()
+    require("codediff.core.virtual_file").setup()
+
+    for _, layout in ipairs({ "inline", "side-by-side" }) do
+      require("codediff").setup({ diff = { layout = layout } })
+      local session_config = {
+        git_root = repo.dir,
+        original = path.make_ref(repo.dir .. "/chinese.txt", repo.dir),
+        modified = path.make_ref(repo.dir .. "/chinese.txt", repo.dir),
+        original_revision = "HEAD",
+        modified_revision = nil,
+      }
+      local result = view.create(session_config)
+      assert.is_not_nil(result)
+      local tabpage = vim.api.nvim_get_current_tabpage()
+      assert.is_true(h.wait_for_diff_ready(5000), layout .. " diff should become ready")
+
+      local session = lifecycle.get_session(tabpage)
+      local orig_lines = vim.api.nvim_buf_get_lines(session.original_bufnr, 0, -1, false)
+      local mod_lines = vim.api.nvim_buf_get_lines(session.modified_bufnr, 0, -1, false)
+      assert.same({ "第一行中文", "第二行旧内容", "第三行中文" }, orig_lines)
+      assert.same({ "第一行中文", "第二行新内容", "第三行中文" }, mod_lines)
+
+      local computed = diff.compute_diff(orig_lines, mod_lines)
+      assert.equals(1, #computed.changes, layout .. " should report only 1 changed hunk, not false diffs on unchanged Chinese lines")
+      assert.equals(2, computed.changes[1].original.start_line)
+      assert.equals(3, computed.changes[1].original.end_line)
+      assert.equals(2, computed.changes[1].modified.start_line)
+      assert.equals(3, computed.changes[1].modified.end_line)
+
+      vim.cmd("tabclose!")
+    end
+  end)
+end)
