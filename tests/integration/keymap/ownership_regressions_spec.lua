@@ -470,6 +470,109 @@ do
   reset({})
 end
 
+do
+  -- #565: explorer, history, and conflict live on mutually exclusive buffer
+  -- types, so they must not warn or drop each other's defaults. View mappings
+  -- still fan out to all session buffers and collide with any of them.
+  local resolve = require("codediff.keymap.resolve")
+
+  local function capture_warnings(opts, fn)
+    local warned = {}
+    local real_notify = vim.notify
+    vim.notify = function(msg)
+      table.insert(warned, msg)
+    end
+    reset(opts)
+    resolve.forget_warnings()
+    fn()
+    vim.wait(200, function()
+      return #warned > 0
+    end)
+    vim.notify = real_notify
+    return warned
+  end
+
+  local warned = capture_warnings({
+    keymaps = {
+      explorer = { select = "<Space>" },
+      history = { select = "<Space>" },
+    },
+  }, function()
+    resolve.all_keymaps()
+  end)
+  record("#565", "explorer and history sharing a user key produces no warning", #warned == 0, table.concat(warned, " | "))
+  record("#565", "explorer.select keeps <Space>", vim.deep_equal(resolve.keymaps_for("explorer").select, { "<Space>" }), vim.inspect(resolve.keymaps_for("explorer").select))
+  record("#565", "history.select keeps <Space>", vim.deep_equal(resolve.keymaps_for("history").select, { "<Space>" }), vim.inspect(resolve.keymaps_for("history").select))
+
+  -- Cross-scope defaults in mutually exclusive buffers are not dropped.
+  reset({
+    keymaps = {
+      explorer = { select = "i", restore = "]x" },
+      history = { select = "K" },
+      conflict = { accept_incoming = "S" },
+    },
+  })
+  record(
+    "#565",
+    "explorer user key does not drop history default",
+    vim.deep_equal(resolve.keymaps_for("history").toggle_view_mode, { "i" }),
+    vim.inspect(resolve.keymaps_for("history").toggle_view_mode)
+  )
+  record(
+    "#565",
+    "explorer user key does not drop conflict default",
+    vim.deep_equal(resolve.keymaps_for("conflict").next_conflict, { "]x" }),
+    vim.inspect(resolve.keymaps_for("conflict").next_conflict)
+  )
+  record(
+    "#565",
+    "history user key does not drop explorer default",
+    vim.deep_equal(resolve.keymaps_for("explorer").hover, { "K" }),
+    vim.inspect(resolve.keymaps_for("explorer").hover)
+  )
+  record(
+    "#565",
+    "conflict user key does not drop explorer default",
+    vim.deep_equal(resolve.keymaps_for("explorer").stage_all, { "S" }),
+    vim.inspect(resolve.keymaps_for("explorer").stage_all)
+  )
+
+  -- Real collisions still warn once without duplicates across scope groups.
+  for _, pair in ipairs({
+    { scope = "explorer", action = "select" },
+    { scope = "history", action = "select" },
+    { scope = "conflict", action = "accept_incoming" },
+  }) do
+    local w = capture_warnings({
+      keymaps = {
+        view = { quit = "<Space>" },
+        [pair.scope] = { [pair.action] = "<Space>" },
+      },
+    }, function()
+      resolve.all_keymaps()
+    end)
+    record("#565", "view vs " .. pair.scope .. " warns once", #w == 1, "count=" .. #w)
+  end
+
+  local view_clash = capture_warnings({
+    keymaps = {
+      view = { quit = "<Space>", toggle_layout = "<Space>" },
+    },
+  }, function()
+    resolve.all_keymaps()
+  end)
+  record("#565", "two view keys colliding warns only once", #view_clash == 1, "count=" .. #view_clash)
+
+  reset({ keymaps = { view = { quit = "R" } } })
+  record("#565", "view user key drops explorer default", resolve.keymaps_for("explorer").refresh == false, tostring(resolve.keymaps_for("explorer").refresh))
+  record("#565", "view user key drops history default", resolve.keymaps_for("history").refresh == false, tostring(resolve.keymaps_for("history").refresh))
+
+  reset({ keymaps = { view = { quit = "]x" } } })
+  record("#565", "view user key drops conflict default", resolve.keymaps_for("conflict").next_conflict == false, tostring(resolve.keymaps_for("conflict").next_conflict))
+
+  reset({})
+end
+
 describe("keymap issue regressions", function()
   after_each(function()
     lifecycle.cleanup_all()

@@ -172,14 +172,24 @@ local function already_recorded(actions, scope, name)
   return false
 end
 
---- Every action that wants each key, across every scope.
---- Grouped across scopes on purpose: view mappings fan out to all session
---- buffers, so a view key really can land on top of an explorer or history one.
---- @return table<string, table[]> canonical key -> { scope, name, chosen }
-local function group_actions_by_key()
-  local by_key = {}
+-- Scopes that can share a buffer. `view` fans out to every session buffer,
+-- while `explorer`, `history`, and `conflict` live on mutually exclusive
+-- buffer types and never collide with one another.
+local CO_OCCURRING_SCOPES = {
+  { "view", "explorer" },
+  { "view", "history" },
+  { "view", "conflict" },
+}
 
-  for scope, entries in pairs(config.options.keymaps or {}) do
+--- Every action that wants each key within a co-occurring group of scopes.
+--- @param scopes string[]
+--- @return table<string, table[]> canonical key -> { scope, name, chosen }
+local function group_actions_by_key(scopes)
+  local by_key = {}
+  local keymaps = config.options.keymaps or {}
+
+  for _, scope in ipairs(scopes) do
+    local entries = keymaps[scope]
     if type(entries) == "table" then
       for name, value in pairs(entries) do
         if is_key_binding(scope, name) then
@@ -210,30 +220,32 @@ end
 local function find_defaults_that_lose()
   local losers = {}
 
-  for key, actions in pairs(group_actions_by_key()) do
-    local user_picked = vim.tbl_filter(function(action)
-      return action.chosen
-    end, actions)
+  for _, scopes in ipairs(CO_OCCURRING_SCOPES) do
+    for key, actions in pairs(group_actions_by_key(scopes)) do
+      local user_picked = vim.tbl_filter(function(action)
+        return action.chosen
+      end, actions)
 
-    if #actions > 1 and #user_picked > 0 then
-      for _, action in ipairs(actions) do
-        if not action.chosen then
-          losers[action.scope] = losers[action.scope] or {}
-          losers[action.scope][action.name] = true
+      if #actions > 1 and #user_picked > 0 then
+        for _, action in ipairs(actions) do
+          if not action.chosen then
+            losers[action.scope] = losers[action.scope] or {}
+            losers[action.scope][action.name] = true
+          end
         end
-      end
 
-      -- Two hand-written keys on one slot carry no signal about which the user
-      -- meant, so neither is dropped and the existing order decides. Which one
-      -- that leaves working depends on session shape and buffer, so the message
-      -- does not pretend to know -- only that one of them will not work.
-      if #user_picked > 1 then
-        warn_user_keys_clash(
-          spell_key(key),
-          vim.tbl_map(function(action)
-            return action.scope .. "." .. action.name
-          end, user_picked)
-        )
+        -- Two hand-written keys on one slot carry no signal about which the user
+        -- meant, so neither is dropped and the existing order decides. Which one
+        -- that leaves working depends on session shape and buffer, so the message
+        -- does not pretend to know -- only that one of them will not work.
+        if #user_picked > 1 then
+          warn_user_keys_clash(
+            spell_key(key),
+            vim.tbl_map(function(action)
+              return action.scope .. "." .. action.name
+            end, user_picked)
+          )
+        end
       end
     end
   end
