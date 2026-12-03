@@ -1,4 +1,6 @@
 -- Creates inline diff views.
+local compat = require("codediff.core.compat")
+
 local M = {}
 
 local lifecycle = require("codediff.ui.lifecycle")
@@ -30,8 +32,8 @@ end
 --- to keep the two panes visually identical, which does not apply to one pane.
 --- @param win number
 local function apply_pane_options(win)
-  vim.wo[win].cursorline = true
-  vim.wo[win].wrap = false
+  compat.set_win_local(win, "cursorline", true)
+  compat.set_win_local(win, "wrap", false)
 end
 
 --- Reapply-keymaps callback stored on the session.

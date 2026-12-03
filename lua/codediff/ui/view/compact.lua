@@ -1,4 +1,6 @@
 -- Compact mode: fold unchanged regions, showing only hunks + context lines
+local compat = require("codediff.core.compat")
+
 local M = {}
 
 local lifecycle = require("codediff.ui.lifecycle")
@@ -217,11 +219,11 @@ local function apply_folds(session, tabpage)
     if entry.win and vim.api.nvim_win_is_valid(entry.win) then
       local line_count = vim.api.nvim_buf_line_count(entry.buf)
       visible_lines_by_win[entry.win] = M.compute_visible_lines(changes, entry.side, line_count, context)
-      vim.wo[entry.win].foldmethod = "expr"
-      vim.wo[entry.win].foldexpr = "v:lua.require'codediff.ui.view.compact'.foldexpr_eval()"
-      vim.wo[entry.win].foldenable = true
-      vim.wo[entry.win].foldlevel = 0
-      vim.wo[entry.win].foldminlines = 1
+      compat.set_win_local(entry.win, "foldmethod", "expr")
+      compat.set_win_local(entry.win, "foldexpr", "v:lua.require'codediff.ui.view.compact'.foldexpr_eval()")
+      compat.set_win_local(entry.win, "foldenable", true)
+      compat.set_win_local(entry.win, "foldlevel", 0)
+      compat.set_win_local(entry.win, "foldminlines", 1)
     end
   end
   setup_fold_sync(session, tabpage)
@@ -236,13 +238,13 @@ local function deactivate(session, tabpage)
   local saved = session.compact_saved_fold_state or {}
   for win, fold_state in pairs(saved) do
     if vim.api.nvim_win_is_valid(win) then
-      vim.wo[win].foldmethod = fold_state.foldmethod
-      vim.wo[win].foldexpr = fold_state.foldexpr
-      vim.wo[win].foldlevel = fold_state.foldlevel
-      vim.wo[win].foldminlines = fold_state.foldminlines
+      compat.set_win_local(win, "foldmethod", fold_state.foldmethod)
+      compat.set_win_local(win, "foldexpr", fold_state.foldexpr)
+      compat.set_win_local(win, "foldlevel", fold_state.foldlevel)
+      compat.set_win_local(win, "foldminlines", fold_state.foldminlines)
       -- Keep folds enabled while clearing definitions left by foldmethod=expr.
-      vim.wo[win].foldenable = true
-      vim.wo[win].foldtext = fold_state.foldtext
+      compat.set_win_local(win, "foldenable", true)
+      compat.set_win_local(win, "foldtext", fold_state.foldtext)
       pcall(vim.api.nvim_win_call, win, function()
         if fold_state.foldmethod == "manual" then
           vim.cmd("silent! normal! zE")
@@ -251,9 +253,9 @@ local function deactivate(session, tabpage)
         end
       end)
       -- zE/zR may change these window options; restore the user's values.
-      vim.wo[win].foldlevel = fold_state.foldlevel
-      vim.wo[win].foldminlines = fold_state.foldminlines
-      vim.wo[win].foldenable = fold_state.foldenable
+      compat.set_win_local(win, "foldlevel", fold_state.foldlevel)
+      compat.set_win_local(win, "foldminlines", fold_state.foldminlines)
+      compat.set_win_local(win, "foldenable", fold_state.foldenable)
     end
     visible_lines_by_win[win] = nil
   end

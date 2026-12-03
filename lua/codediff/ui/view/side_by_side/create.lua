@@ -1,4 +1,6 @@
 -- Creates side-by-side diff views.
+local compat = require("codediff.core.compat")
+
 local M = {}
 
 local lifecycle = require("codediff.ui.lifecycle")
@@ -106,8 +108,8 @@ local function apply_pane_options(original_win, modified_win)
     list = false,
   }
   for opt, val in pairs(win_opts) do
-    vim.wo[original_win][opt] = val
-    vim.wo[modified_win][opt] = val
+    compat.set_win_local(original_win, opt, val)
+    compat.set_win_local(modified_win, opt, val)
   end
 end
 

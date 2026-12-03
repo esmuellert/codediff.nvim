@@ -8,9 +8,11 @@ h.ensure_plugin_loaded()
 describe("Explorer window layout", function()
   local repo
   local original_statuscolumn
+  local saved_opts
 
   before_each(function()
     original_statuscolumn = vim.o.statuscolumn
+    saved_opts = nil
     vim.o.statuscolumn = "%s%=%l %C "
     require("codediff").setup({})
     repo = h.create_temp_git_repo()
@@ -25,6 +27,11 @@ describe("Explorer window layout", function()
 
   after_each(function()
     vim.o.statuscolumn = original_statuscolumn
+    if saved_opts then
+      for k, v in pairs(saved_opts) do
+        vim.o[k] = v
+      end
+    end
     h.close_extra_tabs()
     if repo then
       repo.cleanup()
@@ -64,5 +71,35 @@ describe("Explorer window layout", function()
           "diff pane at column " .. col .. " should be right of explorer at column " .. explorer_col)
       end
     end
+  end)
+
+  it("keeps panel and diff pane window options local to their windows", function()
+    saved_opts = {
+      number = vim.o.number,
+      list = vim.o.list,
+      signcolumn = vim.o.signcolumn,
+      wrap = vim.o.wrap,
+    }
+    vim.o.number = true
+    vim.o.list = true
+    vim.o.signcolumn = "yes"
+    vim.o.wrap = true
+
+    vim.cmd("CodeDiff")
+    assert.is_true(h.wait_for_explorer(5000), "explorer window should appear")
+    assert.is_true(h.wait_for_diff_ready(5000), "diff session should register")
+
+    local explorer_win = h.find_window_by_filetype("codediff-explorer")
+    assert.is_not_nil(explorer_win, "explorer window not found")
+    assert.is_false(vim.wo[explorer_win].number)
+    assert.equal("no", vim.wo[explorer_win].signcolumn)
+    assert.is_false(vim.wo[explorer_win].wrap)
+
+    vim.api.nvim_set_current_win(explorer_win)
+    vim.cmd("tabnew " .. repo.path("file2.txt"))
+    assert.is_true(vim.wo.number)
+    assert.is_true(vim.wo.list)
+    assert.equal("yes", vim.wo.signcolumn)
+    assert.is_true(vim.wo.wrap)
   end)
 end)
