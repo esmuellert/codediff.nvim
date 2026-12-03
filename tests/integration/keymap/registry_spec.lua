@@ -350,6 +350,48 @@ describe("keymap registry", function()
         assert.equals("user", restored.desc, key .. " should return to the user's mapping")
       end
     end)
+
+    it("preserves CSI u key notation instead of collapsing to legacy aliases (#571)", function()
+      local csi_u_keys = {
+        { input = "<C-j>", expected = "<C-J>", alias = "<NL>" },
+        { input = "<C-i>", expected = "<C-I>", alias = "<Tab>" },
+        { input = "<C-m>", expected = "<C-M>", alias = "<CR>" },
+        { input = "<C-[>", expected = "<C-[>", alias = "<Esc>" },
+      }
+      for _, case in ipairs(csi_u_keys) do
+        local bufnr = new_buf()
+        local r = keymap.new("test")
+        assert.is_true(r:claim(bufnr, "n", case.input, noop, { desc = "codediff" }), case.input)
+
+        local found = map_of(bufnr, "n", case.input)
+        assert.is_not_nil(found, case.input .. " must be directly addressable via maparg")
+        assert.equals(case.expected, found.lhs, case.input .. " must not collapse to " .. case.alias)
+
+        r:dispose()
+        assert.is_nil(map_of(bufnr, "n", case.input), case.input .. " should be released on dispose")
+      end
+    end)
+
+    it("preserves <C-j> when combined with <leader> across mapleader changes", function()
+      local bufnr = new_buf()
+      local saved_leader = vim.g.mapleader
+      vim.g.mapleader = "\\"
+      vim.keymap.set("n", "\\<C-j>", noop, { buffer = bufnr, desc = "user" })
+
+      local r = keymap.new("test")
+      r:claim(bufnr, "n", "<leader><C-j>", noop, { desc = "codediff" })
+      local installed = map_of(bufnr, "n", "\\<C-j>")
+      assert.is_not_nil(installed)
+      assert.equals("codediff", installed.desc)
+
+      vim.g.mapleader = ","
+      r:dispose()
+      vim.g.mapleader = saved_leader
+
+      local restored = map_of(bufnr, "n", "\\<C-j>")
+      assert.is_not_nil(restored)
+      assert.equals("user", restored.desc)
+    end)
   end)
 
   describe("ownership edge cases", function()
