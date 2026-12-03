@@ -128,6 +128,10 @@ function M.open_in_prev_tab(ctx)
     return
   end
 
+  if not is_virtual and not is_explorer_buf and vim.api.nvim_buf_is_valid(current_buf) and vim.bo[current_buf].buftype == "" then
+    vim.bo[current_buf].buflisted = true
+  end
+
   local ok, err
   if is_virtual or is_explorer_buf then
     ok, err = pcall(vim.cmd, "edit " .. vim.fn.fnameescape(target_file))
@@ -137,6 +141,11 @@ function M.open_in_prev_tab(ctx)
   if not ok then
     vim.notify("Failed to open buffer in previous tab: " .. err, vim.log.levels.ERROR)
     return
+  end
+
+  local opened_buf = vim.api.nvim_win_get_buf(target_win)
+  if vim.api.nvim_buf_is_valid(opened_buf) and vim.bo[opened_buf].buftype == "" then
+    vim.bo[opened_buf].buflisted = true
   end
 
   if cursor then
