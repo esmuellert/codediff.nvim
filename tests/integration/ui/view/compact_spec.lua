@@ -627,6 +627,86 @@ describe("compact mode (#344)", function()
       assert.is_true(mod_after > 0,
         "modified pane: corresponding line " .. mod_target .. " should also be inside a closed fold (synced), got " .. mod_after)
     end)
+
+    it("issue #587: searching into a closed fold opens the partner fold and cleans up autocmd on disable", function()
+      local original, modified = {}, {}
+      for i = 1, 100 do
+        original[i] = tostring(i)
+        if i ~= 20 then
+          modified[#modified + 1] = i == 50 and "changed" or tostring(i)
+        end
+      end
+
+      local tabpage, session = create_session(original, modified)
+      assert.is_true(compact.enable(tabpage))
+
+      -- Sanity: line 80 in original (line 79 in modified) starts folded in both panes.
+      local orig_before = vim.api.nvim_win_call(session.original_win, function()
+        return vim.fn.foldclosed(80)
+      end)
+      local mod_before = vim.api.nvim_win_call(session.modified_win, function()
+        return vim.fn.foldclosed(79)
+      end)
+      assert.is_true(orig_before > 0, "original line 80 should start folded")
+      assert.is_true(mod_before > 0, "modified line 79 should start folded")
+
+      -- Jump via search in the modified pane (triggers 'foldopen' without z keys).
+      vim.api.nvim_set_current_win(session.modified_win)
+      vim.api.nvim_win_set_cursor(session.modified_win, { 1, 0 })
+      vim.api.nvim_feedkeys("/^80$\r", "tx", false)
+      local saved_orig_cursor = vim.api.nvim_win_get_cursor(session.original_win)
+      -- CursorMoved is dispatched from normal_check() in the main loop, so fire it manually in headless mode.
+      vim.cmd("doautocmd CursorMoved")
+
+      local mod_cursor = vim.api.nvim_win_get_cursor(session.modified_win)
+      assert.equal(79, mod_cursor[1], "search should land on line 79 ('80') in modified pane")
+
+      local mod_after = vim.api.nvim_win_call(session.modified_win, function()
+        return vim.fn.foldclosed(79)
+      end)
+      local orig_after = vim.api.nvim_win_call(session.original_win, function()
+        return vim.fn.foldclosed(80)
+      end)
+      assert.equal(-1, mod_after, "modified fold should be open after search")
+      assert.equal(-1, orig_after, "original partner fold should also open after search")
+      assert.same(saved_orig_cursor, vim.api.nvim_win_get_cursor(session.original_win),
+        "partner pane cursor should be preserved")
+
+      -- Autocmd exists while enabled and is removed on disable().
+      local augroup = "codediff_compact_fold_sync_" .. tabpage
+      local ok_before, cmds_before = pcall(vim.api.nvim_get_autocmds, { group = augroup })
+      assert.is_true(ok_before and #cmds_before > 0, "fold-sync autocmd should be registered")
+
+      assert.is_true(compact.disable(tabpage))
+      local ok_after = pcall(vim.api.nvim_get_autocmds, { group = augroup })
+      assert.is_false(ok_after, "fold-sync augroup should be deleted on disable")
+    end)
+
+    it("issue #587: does not sync search-opened folds when compact_sync_folds = false", function()
+      require("codediff").setup({
+        diff = { layout = "side-by-side", compact_context_lines = 3, compact_sync_folds = false },
+      })
+
+      local original, modified = counts_with_changes()
+      local tabpage, session = create_session(original, modified)
+      assert.is_true(compact.enable(tabpage))
+
+      local augroup = "codediff_compact_fold_sync_" .. tabpage
+      local ok = pcall(vim.api.nvim_get_autocmds, { group = augroup })
+      assert.is_false(ok, "no fold-sync augroup should exist when compact_sync_folds = false")
+
+      vim.api.nvim_set_current_win(session.modified_win)
+      vim.api.nvim_win_set_cursor(session.modified_win, { 1, 0 })
+      vim.api.nvim_feedkeys("/^L35$\r", "tx", false)
+      vim.cmd("doautocmd CursorMoved")
+
+      assert.equal(-1, vim.api.nvim_win_call(session.modified_win, function()
+        return vim.fn.foldclosed(35)
+      end))
+      assert.is_true(vim.api.nvim_win_call(session.original_win, function()
+        return vim.fn.foldclosed(35)
+      end) > 0, "partner fold should remain closed when compact_sync_folds = false")
+    end)
   end)
 
   describe("open in compact mode by default (diff.compact)", function()
