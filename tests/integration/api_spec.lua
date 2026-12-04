@@ -271,6 +271,194 @@ describe("codediff public API", function()
     end)
   end)
 
+  describe("downstream companion plugin workflows", function()
+    it("Neogit pattern: 2-revision comparison and working-tree explorer focused on a specific path", function()
+      -- Commit current changes so HEAD~1..HEAD has a.lua and b.lua
+      repo.git({ "add", "-A" })
+      repo.git({ "commit", "-m", "second commit" })
+
+      -- 1) 2-revision comparison focused on b.lua
+      assert.is_true(codediff.open({
+        git_root = repo.dir,
+        original_revision = "HEAD~1",
+        modified_revision = "HEAD",
+        path = "b.lua",
+      }))
+
+      local ready = vim.wait(6000, function()
+        local snap = codediff.get_session()
+        return snap ~= nil and snap.modified.path == "b.lua" and #snap.changes > 0
+      end, 50)
+      assert.is_true(ready, "2-revision open with path should focus b.lua")
+
+      local snap = codediff.get_session()
+      assert.is_not_nil(snap.original.revision)
+      assert.is_not_nil(snap.modified.revision)
+      assert.are_not.equal("WORKING", snap.modified.revision)
+      assert.is_true(vim.api.nvim_buf_is_valid(snap.original.bufnr))
+      assert.is_true(vim.api.nvim_buf_is_valid(snap.modified.bufnr))
+      assert.are.equal("b.lua", snap.original.path)
+      assert.are.equal("b.lua", snap.modified.path)
+
+      lifecycle.close(snap.tabpage)
+
+      -- 2) Working-tree explorer focused on b.lua
+      repo.write_file("a.lua", { "line 1", "line 2 wt", "line 3", "line 4", "line 5" })
+      repo.write_file("b.lua", { "b1", "b2", "b3 wt", "b4" })
+
+      assert.is_true(codediff.open({
+        git_root = repo.dir,
+        path = "b.lua",
+      }))
+
+      local wt_ready = vim.wait(6000, function()
+        local s = codediff.get_session()
+        return s ~= nil and s.modified.path == "b.lua" and #s.changes > 0
+      end, 50)
+      assert.is_true(wt_ready, "working-tree open with path should focus b.lua")
+
+      local wt_snap = codediff.get_session()
+      assert.are.equal("explorer", wt_snap.mode)
+      assert.are.equal("b.lua", wt_snap.modified.path)
+      assert.is_true(vim.api.nvim_buf_is_valid(wt_snap.original.bufnr))
+      assert.is_true(vim.api.nvim_buf_is_valid(wt_snap.modified.bufnr))
+    end)
+
+    it("review.nvim / atlas.nvim pattern: CodeDiffRender extmarks and persistent tab keymap across file switches", function()
+      local ns = vim.api.nvim_create_namespace("TestDownstreamReviewExtmarks")
+      local render_calls = 0
+
+      vim.api.nvim_create_autocmd("User", {
+        group = augroup,
+        pattern = "CodeDiffRender",
+        callback = function(ev)
+          local snap = codediff.get_session(ev.data.tabpage)
+          if not snap or #snap.changes == 0 then
+            return
+          end
+          render_calls = render_calls + 1
+          local line = snap.changes[1].modified.start_line - 1
+          vim.api.nvim_buf_set_extmark(snap.modified.bufnr, ns, line, 0, {
+            virt_text = { { " [review comment]", "Comment" } },
+          })
+        end,
+      })
+
+      assert.is_true(codediff.open({ git_root = repo.dir, layout = "side-by-side" }))
+      local ready = vim.wait(6000, function()
+        local snap = codediff.get_session()
+        return snap ~= nil and snap.modified.path ~= nil and #snap.changes > 0 and render_calls >= 1
+      end, 50)
+      assert.is_true(ready)
+
+      local snap = codediff.get_session()
+      local marks1 = vim.api.nvim_buf_get_extmarks(snap.modified.bufnr, ns, 0, -1, {})
+      assert.are.equal(1, #marks1, "initial render should place extmark on modified buffer")
+
+      -- Register custom keymap via codediff.set_keymap
+      local custom_keymap_hits = 0
+      assert.is_true(codediff.set_keymap(snap.tabpage, "n", "<leader>r", function()
+        custom_keymap_hits = custom_keymap_hits + 1
+      end))
+
+      vim.api.nvim_set_current_win(snap.modified.winid)
+      local keys = vim.api.nvim_replace_termcodes("<leader>r", true, false, true)
+      vim.api.nvim_feedkeys(keys, "x", false)
+      assert.are.equal(1, custom_keymap_hits)
+
+      -- Switch file via select_file: CodeDiffRender should fire again and custom keymap should still work
+      local target = snap.modified.path == "a.lua" and "b.lua" or "a.lua"
+      local calls_before_switch = render_calls
+      assert.is_true(codediff.select_file(target, { group = "unstaged", tabpage = snap.tabpage }))
+      local switched = vim.wait(5000, function()
+        local s = codediff.get_session(snap.tabpage)
+        return s and s.modified.path == target and render_calls > calls_before_switch
+      end, 50)
+      assert.is_true(switched, "select_file should fire CodeDiffRender for new file")
+
+      local snap2 = codediff.get_session(snap.tabpage)
+      local marks2 = vim.api.nvim_buf_get_extmarks(snap2.modified.bufnr, ns, 0, -1, {})
+      assert.are.equal(1, #marks2, "extmark should be placed on newly switched modified buffer")
+
+      vim.api.nvim_set_current_win(snap2.modified.winid)
+      vim.api.nvim_feedkeys(keys, "x", false)
+      assert.are.equal(2, custom_keymap_hits, "custom keymap should remain active after switching files")
+
+      -- Refresh: CodeDiffRender should fire again with updated path/buffer
+      local calls_before_refresh = render_calls
+      repo.write_file(target, { "r1", "r2 modified", "r3", "r4", "r5" })
+      assert.is_true(codediff.refresh(snap.tabpage))
+      local refreshed = vim.wait(5000, function()
+        return render_calls > calls_before_refresh
+      end, 50)
+      assert.is_true(refreshed, "refresh should fire CodeDiffRender again")
+
+      local snap3 = codediff.get_session(snap.tabpage)
+      local marks3 = vim.api.nvim_buf_get_extmarks(snap3.modified.bufnr, ns, 0, -1, {})
+      assert.is_true(#marks3 >= 1, "extmark should be re-applied after refresh")
+
+      -- Close tab and verify custom keymap is cleaned up
+      local mod_buf = snap3.modified.bufnr
+      lifecycle.close(snap.tabpage)
+      if vim.api.nvim_buf_is_valid(mod_buf) then
+        vim.api.nvim_set_current_buf(mod_buf)
+        vim.api.nvim_feedkeys(keys, "x", false)
+        assert.are.equal(2, custom_keymap_hits, "custom keymap should be cleaned up after tab close")
+      end
+    end)
+
+    it("ghlite.nvim pattern: parses live codediff:/// original buffer name matching the session", function()
+      assert.is_true(codediff.open({
+        git_root = repo.dir,
+        original_revision = "HEAD",
+        path = "a.lua",
+        mode = "file",
+      }))
+
+      local ready = vim.wait(6000, function()
+        local snap = codediff.get_session()
+        return snap ~= nil and snap.original.bufnr ~= nil and vim.api.nvim_buf_is_valid(snap.original.bufnr)
+      end, 50)
+      assert.is_true(ready)
+
+      local snap = codediff.get_session()
+      local orig_name = vim.api.nvim_buf_get_name(snap.original.bufnr)
+      assert.is_truthy(orig_name:match("^codediff:///"))
+
+      local parsed = codediff.parse_url(orig_name)
+      assert.is_not_nil(parsed)
+      assert.are.equal(snap.git_root, parsed.git_root)
+      assert.are.equal(snap.original.revision, parsed.revision)
+      assert.are.equal(snap.original.path, parsed.path)
+    end)
+
+    it("ibhagwan / gitsigns-style guard pattern: get_session() returns snapshot in CodeDiff tab and nil in regular tab", function()
+      assert.is_true(codediff.open({ git_root = repo.dir }))
+      local ready = vim.wait(6000, function()
+        return codediff.get_session() ~= nil
+      end, 50)
+      assert.is_true(ready)
+
+      local diff_tab = vim.api.nvim_get_current_tabpage()
+      local snap = codediff.get_session()
+      assert.is_not_nil(snap)
+      assert.are.equal(diff_tab, snap.tabpage)
+
+      -- Switch to a regular non-CodeDiff tab
+      vim.cmd("tabnew")
+      local regular_tab = vim.api.nvim_get_current_tabpage()
+      assert.are_not.equal(diff_tab, regular_tab)
+      assert.is_nil(codediff.get_session())
+
+      -- Switching back returns the valid snapshot
+      vim.api.nvim_set_current_tabpage(diff_tab)
+      assert.is_not_nil(codediff.get_session())
+
+      vim.api.nvim_set_current_tabpage(regular_tab)
+      vim.cmd("tabclose")
+    end)
+  end)
+
   describe("open modes (staged and history)", function()
     it("opens staged-only explorer with staged = true", function()
       repo.git({ "add", "a.lua" })

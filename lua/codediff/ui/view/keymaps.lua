@@ -207,6 +207,7 @@ function M.setup_all_keymaps(tabpage, original_bufnr, modified_bufnr, is_explore
   end
 
   lifecycle.end_keymap_scope(tabpage, "view")
+  lifecycle.reapply_custom_tab_keymaps(tabpage)
 
   -- Keep compact mode in sync when the diff view is (re)built — applies the
   -- configured default on open and re-folds on file switches (no-op if off).

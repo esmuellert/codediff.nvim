@@ -75,6 +75,55 @@ function M.set_tab_keymap(tabpage, mode, lhs, rhs, opts)
   return true
 end
 
+--- Register a persistent tab-scoped custom keymap (from the public API) that
+--- is re-applied whenever the session switches files or rebuilds diff views.
+--- @param tabpage number
+--- @param mode string|string[]
+--- @param lhs string
+--- @param rhs function|string
+--- @param opts? table
+--- @return boolean success
+function M.set_custom_tab_keymap(tabpage, mode, lhs, rhs, opts)
+  if not M.set_tab_keymap(tabpage, mode, lhs, rhs, opts) then
+    return false
+  end
+
+  local sess = get_active_diffs()[tabpage]
+  if not sess then
+    return false
+  end
+
+  sess.custom_tab_keymaps = sess.custom_tab_keymaps or {}
+  local mode_key = type(mode) == "table" and table.concat(mode, ",") or tostring(mode)
+  for i, entry in ipairs(sess.custom_tab_keymaps) do
+    local existing_mode_key = type(entry.mode) == "table" and table.concat(entry.mode, ",") or tostring(entry.mode)
+    if existing_mode_key == mode_key and entry.lhs == lhs then
+      sess.custom_tab_keymaps[i] = { mode = mode, lhs = lhs, rhs = rhs, opts = opts }
+      return true
+    end
+  end
+  sess.custom_tab_keymaps[#sess.custom_tab_keymaps + 1] = {
+    mode = mode,
+    lhs = lhs,
+    rhs = rhs,
+    opts = opts,
+  }
+  return true
+end
+
+--- Re-apply any custom tab-scoped keymaps registered via set_custom_tab_keymap
+--- onto the session's current buffers (e.g. after switching files).
+--- @param tabpage number
+function M.reapply_custom_tab_keymaps(tabpage)
+  local sess = get_active_diffs()[tabpage]
+  if not sess or not sess.custom_tab_keymaps then
+    return
+  end
+  for _, entry in ipairs(sess.custom_tab_keymaps) do
+    M.set_tab_keymap(tabpage, entry.mode, entry.lhs, entry.rhs, entry.opts)
+  end
+end
+
 --- Set a keymap on one specific buffer, owned by the session's registry.
 --- Used for mappings that are scoped to a single role (hunk operations and the
 --- hunk textobject on diff panes, conflict actions, panel actions).
@@ -228,6 +277,7 @@ function M.dispose_keymaps(tabpage)
   end
   sess.keymaps:dispose()
   sess.keymaps = nil
+  sess.custom_tab_keymaps = nil
 end
 
 return M
