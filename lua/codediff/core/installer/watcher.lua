@@ -71,14 +71,9 @@ end
 
 local function extract_command(archive, destination, os_name)
   if os_name == "windows" then
-    local escaped_archive = archive:gsub("'", "''")
-    local escaped_destination = destination:gsub("'", "''")
-    return {
-      "powershell",
-      "-NoProfile",
-      "-Command",
-      string.format("Expand-Archive -LiteralPath '%s' -DestinationPath '%s' -Force", escaped_archive, escaped_destination),
-    }
+    local system_root = vim.env.SystemRoot or "C:\\Windows"
+    local system_tar = system_root:gsub("[/\\]+$", "") .. "\\System32\\tar.exe"
+    return { system_tar, "-xf", archive, "-C", destination }
   end
   return { "tar", "-xzf", archive, "-C", destination }
 end
