@@ -69,12 +69,32 @@ function M.command_exists(command)
 end
 
 function M.run(command)
+  local is_powershell = type(command[1]) == "string" and command[1]:lower():match("^powershell") ~= nil
   if vim.system then
-    local result = vim.system(command, { text = true }):wait()
+    local opts = { text = true }
+    if is_powershell then
+      -- Unset PSModulePath inherited from pwsh.exe so Windows PowerShell 5.1
+      -- initializes its own default module path instead of loading PS7 modules.
+      local child_env = {}
+      for key, value in pairs(vim.fn.environ()) do
+        if type(key) == "string" and key:lower() ~= "psmodulepath" then
+          child_env[key] = value
+        end
+      end
+      opts.env = child_env
+      opts.clear_env = true
+    end
+    local result = vim.system(command, opts):wait()
     if result.code == 0 then
       return true, result.stdout or ""
     end
     return false, result.stderr or result.stdout or "Unknown error"
+  end
+
+  local saved_ps_module_path
+  if is_powershell then
+    saved_ps_module_path = vim.env.PSModulePath
+    vim.env.PSModulePath = ""
   end
 
   local shell_command = table.concat(
@@ -83,8 +103,11 @@ function M.run(command)
     end, command),
     " "
   )
-  local exit_code = os.execute(shell_command)
-  if exit_code == true or exit_code == 0 then
+  local ok_exec, exit_code = pcall(os.execute, shell_command)
+  if is_powershell then
+    vim.env.PSModulePath = saved_ps_module_path
+  end
+  if ok_exec and (exit_code == true or exit_code == 0) then
     return true, ""
   end
   return false, tostring(exit_code)

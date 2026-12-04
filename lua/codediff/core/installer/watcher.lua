@@ -71,13 +71,16 @@ end
 
 local function extract_command(archive, destination, os_name)
   if os_name == "windows" then
+    if common.command_exists("tar") then
+      return { "tar", "-xf", archive, "-C", destination }
+    end
     local escaped_archive = archive:gsub("'", "''")
     local escaped_destination = destination:gsub("'", "''")
     return {
       "powershell",
       "-NoProfile",
       "-Command",
-      string.format("Expand-Archive -LiteralPath '%s' -DestinationPath '%s' -Force", escaped_archive, escaped_destination),
+      string.format("$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath '%s' -DestinationPath '%s' -Force", escaped_archive, escaped_destination),
     }
   end
   return { "tar", "-xzf", archive, "-C", destination }

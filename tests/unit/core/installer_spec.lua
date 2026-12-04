@@ -88,6 +88,33 @@ describe("shared native installer", function()
 
     assert.equals(0, notifications)
   end)
+
+  it("unsets PSModulePath when running powershell via vim.system", function()
+    local original_vim_system = vim.system
+    local original_ps_module_path = vim.env.PSModulePath
+    vim.env.PSModulePath = "C:\\Program Files\\PowerShell\\7\\Modules"
+    local captured = {}
+    vim.system = function(cmd, opts)
+      captured[#captured + 1] = { cmd = cmd, opts = opts }
+      return {
+        wait = function()
+          return { code = 0, stdout = "", stderr = "" }
+        end,
+      }
+    end
+
+    local ok_ps = install.run({ "powershell", "-NoProfile", "-Command", "Write-Output ok" })
+    local ok_tar = install.run({ "tar", "-xf", "archive.zip", "-C", "/tmp" })
+
+    vim.system = original_vim_system
+    vim.env.PSModulePath = original_ps_module_path
+
+    assert.is_true(ok_ps)
+    assert.is_true(ok_tar)
+    assert.is_true(captured[1].opts.clear_env)
+    assert.is_nil(captured[1].opts.env.PSModulePath)
+    assert.is_nil(captured[2].opts.env)
+  end)
 end)
 
 describe("watcher old binary cleanup", function()
@@ -213,5 +240,129 @@ describe("watcher old binary cleanup", function()
     assert.is_nil(resolved_err)
     assert.equals(expected, resolved_path)
     assert.equals(1, vim.fn.filereadable(expected))
+  end)
+end)
+
+describe("watcher Windows extraction", function()
+  local original_watcher
+  local original_path_mod
+  local original_override
+  local original_no_auto_install
+  local original_notify
+  local original_detect_os
+  local original_detect_arch
+  local original_command_exists
+  local original_download
+  local original_run
+  local original_exepath
+  local plugin_root
+
+  before_each(function()
+    original_watcher = package.loaded["codediff.core.installer.watcher"]
+    original_path_mod = package.loaded["codediff.core.path"]
+    original_override = vim.env.CODEDIFF_WATCHER_PATH
+    original_no_auto_install = vim.env.CODEDIFF_WATCHER_NO_AUTO_INSTALL
+    original_notify = vim.notify
+    original_detect_os = install.detect_os
+    original_detect_arch = install.detect_arch
+    original_command_exists = install.command_exists
+    original_download = install.download
+    original_run = install.run
+    original_exepath = vim.fn.exepath
+
+    vim.env.CODEDIFF_WATCHER_PATH = nil
+    vim.env.CODEDIFF_WATCHER_NO_AUTO_INSTALL = nil
+
+    plugin_root = vim.fn.tempname()
+    vim.fn.mkdir(plugin_root, "p")
+
+    package.loaded["codediff.core.path"] = {
+      get_plugin_root = function()
+        return plugin_root
+      end,
+    }
+    vim.notify = function() end
+    vim.fn.exepath = function()
+      return ""
+    end
+    install.detect_os = function()
+      return "windows"
+    end
+    install.detect_arch = function()
+      return "x64"
+    end
+    install.download = function()
+      return true
+    end
+    package.loaded["codediff.core.installer.watcher"] = nil
+  end)
+
+  after_each(function()
+    package.loaded["codediff.core.installer.watcher"] = original_watcher
+    package.loaded["codediff.core.path"] = original_path_mod
+    vim.env.CODEDIFF_WATCHER_PATH = original_override
+    vim.env.CODEDIFF_WATCHER_NO_AUTO_INSTALL = original_no_auto_install
+    vim.notify = original_notify
+    install.detect_os = original_detect_os
+    install.detect_arch = original_detect_arch
+    install.command_exists = original_command_exists
+    install.download = original_download
+    install.run = original_run
+    vim.fn.exepath = original_exepath
+    vim.fn.delete(plugin_root, "rf")
+  end)
+
+  it("prefers tar -xf on Windows when tar is available", function()
+    local extension = require("ffi").os == "Windows" and ".exe" or ""
+    local captured_cmd
+    install.command_exists = function(name)
+      return name == "tar"
+    end
+    install.run = function(cmd)
+      captured_cmd = cmd
+      vim.fn.writefile({ "watcher" }, cmd[5] .. "/codediff-watcher" .. extension)
+      return true
+    end
+
+    local watcher = require("codediff.core.installer.watcher")
+    local resolved_path, resolved_err
+    watcher.ensure(function(path, err)
+      resolved_path = path
+      resolved_err = err
+    end)
+
+    assert.is_nil(resolved_err)
+    assert.is_not_nil(resolved_path)
+    assert.equals("tar", captured_cmd[1])
+    assert.equals("-xf", captured_cmd[2])
+    assert.equals("-C", captured_cmd[4])
+  end)
+
+  it("falls back to powershell with ErrorActionPreference=Stop when tar is unavailable", function()
+    local extension = require("ffi").os == "Windows" and ".exe" or ""
+    local captured_cmd
+    install.command_exists = function()
+      return false
+    end
+    install.run = function(cmd)
+      captured_cmd = cmd
+      local destination = cmd[4]:match("%-DestinationPath '([^']+)'")
+      vim.fn.writefile({ "watcher" }, destination .. "/codediff-watcher" .. extension)
+      return true
+    end
+
+    local watcher = require("codediff.core.installer.watcher")
+    local resolved_path, resolved_err
+    watcher.ensure(function(path, err)
+      resolved_path = path
+      resolved_err = err
+    end)
+
+    assert.is_nil(resolved_err)
+    assert.is_not_nil(resolved_path)
+    assert.equals("powershell", captured_cmd[1])
+    assert.equals("-NoProfile", captured_cmd[2])
+    assert.equals("-Command", captured_cmd[3])
+    assert.is_not_nil(captured_cmd[4]:match("^%$ErrorActionPreference = 'Stop'; Expand%-Archive"))
   end)
 end)
