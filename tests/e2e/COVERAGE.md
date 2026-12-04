@@ -53,7 +53,10 @@ unit tests and component integrations are not included in these counts.
 | [view/hunk_actions_spec.lua](view/hunk_actions_spec.lua) | 14 | 54 | both transports/layouts; manual-only mode runs per layout |
 | [explorer/actions_spec.lua](explorer/actions_spec.lua) | 20 | 80 | both transports/layouts |
 | [history/actions_spec.lua](history/actions_spec.lua) | 14 | 56 | both transports/layouts |
-| [conflict/actions_spec.lua](conflict/actions_spec.lua) | 15 | 120 | both transports × ours left/right × Result bottom/center |
+| [conflict/actions_native_left_spec.lua](conflict/actions_native_left_spec.lua) | 15 | 30 | native transport × ours left × Result bottom/center |
+| [conflict/actions_native_right_spec.lua](conflict/actions_native_right_spec.lua) | 15 | 30 | native transport × ours right × Result bottom/center |
+| [conflict/actions_polling_left_spec.lua](conflict/actions_polling_left_spec.lua) | 15 | 30 | polling transport × ours left × Result bottom/center |
+| [conflict/actions_polling_right_spec.lua](conflict/actions_polling_right_spec.lua) | 15 | 30 | polling transport × ours right × Result bottom/center |
 | [refresh/sources_spec.lua](refresh/sources_spec.lua) | 19 | 74 | both transports/layouts; plain-file case runs per layout |
 | [virtual_file/buffers_spec.lua](virtual_file/buffers_spec.lua) | 4 | 4 | direct public `codediff://` buffer commands |
 
