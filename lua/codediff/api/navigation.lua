@@ -286,7 +286,7 @@ end
 ---@return boolean success
 function M.set_keymap(tabpage, mode, lhs, rhs, opts)
   tabpage = tabpage or vim.api.nvim_get_current_tabpage()
-  return require("codediff.ui.lifecycle.keymaps").set_tab_keymap(tabpage, mode, lhs, rhs, opts)
+  return require("codediff.ui.lifecycle.keymaps").set_custom_tab_keymap(tabpage, mode, lhs, rhs, opts)
 end
 
 return M

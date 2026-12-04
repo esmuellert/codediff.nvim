@@ -70,6 +70,7 @@ M.set_conflict_blocks = accessors.set_conflict_blocks
 M.track_conflict_file = accessors.track_conflict_file
 M.confirm_close_with_unsaved = accessors.confirm_close_with_unsaved
 M.set_tab_keymap = keymaps.set_tab_keymap
+M.reapply_custom_tab_keymaps = keymaps.reapply_custom_tab_keymaps
 M.set_buf_keymap = keymaps.set_buf_keymap
 M.del_buf_keymap = keymaps.del_buf_keymap
 M.owns_keymap = keymaps.owns_keymap
