@@ -679,6 +679,18 @@ vim.api.nvim_create_autocmd("User", {
 
 </details>
 
+## Ecosystem & Integrations
+
+Community plugins that integrate with or build on top of `codediff.nvim`:
+
+- **[neogit](https://github.com/NeogitOrg/neogit)** — Git client for Neovim with built-in CodeDiff integration.
+- **[atlas.nvim](https://github.com/emrearmagan/atlas.nvim)** — Review GitHub, GitLab, and Bitbucket PRs and issues in Neovim using CodeDiff as the diff viewer.
+- **[review.nvim](https://github.com/georgeguimaraes/review.nvim)** — Add inline code review annotations inside CodeDiff and export them as AI-ready Markdown.
+- **[ghlite.nvim](https://github.com/daliusd/ghlite.nvim)** — Lightweight GitHub PR review plugin with CodeDiff buffer support.
+- **[neojj](https://github.com/NicholasZolton/neojj)** — Jujutsu (`jj`) client for Neovim with CodeDiff integration.
+
+Building a companion plugin or integration? See [Extend CodeDiff](#extend-codediff) for the supported Lua API, and feel free to open a PR to list it here.
+
 ## Development
 
 Development requires CMake 3.15 or newer, a C11 compiler, Neovim, and Git. `CMakeLists.txt` is the source of truth for native builds.
