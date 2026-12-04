@@ -78,6 +78,7 @@ function M.show_single_file(tabpage, file_path, opts)
   view_keymaps.setup_all_keymaps(tabpage, orig_bufnr, mod_bufnr, session.panel ~= nil and session.panel.name == "explorer")
   layout.arrange(tabpage)
   welcome_window.sync_later(mod_win)
+  require("codediff.ui.view.render").emit_render(tabpage)
 end
 
 --- Show the welcome page in the inline diff window

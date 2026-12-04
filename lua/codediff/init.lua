@@ -40,4 +40,36 @@ function M.prev_file()
   return navigation.prev_file()
 end
 
+function M.open(opts)
+  return require("codediff.api").open(opts)
+end
+
+function M.get_session(tabpage)
+  return require("codediff.api").get_session(tabpage)
+end
+
+function M.get_files(tabpage)
+  return require("codediff.api").get_files(tabpage)
+end
+
+function M.select_file(path, opts)
+  return require("codediff.api").select_file(path, opts)
+end
+
+function M.jump_to(opts)
+  return require("codediff.api").jump_to(opts)
+end
+
+function M.set_keymap(tabpage, mode, lhs, rhs, opts)
+  return require("codediff.api").set_keymap(tabpage, mode, lhs, rhs, opts)
+end
+
+function M.refresh(tabpage)
+  return require("codediff.api").refresh(tabpage)
+end
+
+function M.parse_url(url)
+  return require("codediff.api").parse_url(url)
+end
+
 return M

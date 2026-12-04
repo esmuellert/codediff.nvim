@@ -259,6 +259,7 @@ function M.update(tabpage, session_config, auto_scroll_to_first_hunk)
               local conflict = require("codediff.ui.conflict")
               conflict.setup_keymaps(tabpage)
             end
+            render.emit_render(tabpage)
           end
         end)
       end)
@@ -291,6 +292,8 @@ function M.update(tabpage, session_config, auto_scroll_to_first_hunk)
         if saved_current_win and vim.api.nvim_win_is_valid(saved_current_win) then
           vim.api.nvim_set_current_win(saved_current_win)
         end
+
+        render.emit_render(tabpage)
       end
     end
   end
