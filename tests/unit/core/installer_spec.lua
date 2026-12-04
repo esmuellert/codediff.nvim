@@ -135,11 +135,7 @@ describe("watcher old binary cleanup", function()
     end
     install.run = function(cmd)
       local destination
-      if cmd[1] == "tar" or cmd[1]:lower():match("tar%.exe$") then
-        destination = cmd[5]
-      else
-        destination = cmd[4]:match("%-DestinationPath '([^']+)'")
-      end
+      destination = cmd[5]
       vim.fn.writefile({ "new-watcher" }, destination .. "/codediff-watcher" .. extension)
       return true
     end
@@ -228,7 +224,6 @@ describe("watcher Windows extraction", function()
   local original_download
   local original_run
   local original_exepath
-  local original_executable
   local plugin_root
   local extension
 
@@ -244,7 +239,6 @@ describe("watcher Windows extraction", function()
     original_download = install.download
     original_run = install.run
     original_exepath = vim.fn.exepath
-    original_executable = vim.fn.executable
 
     vim.env.CODEDIFF_WATCHER_PATH = nil
     vim.env.CODEDIFF_WATCHER_NO_AUTO_INSTALL = nil
@@ -288,18 +282,11 @@ describe("watcher Windows extraction", function()
     install.download = original_download
     install.run = original_run
     vim.fn.exepath = original_exepath
-    vim.fn.executable = original_executable
     vim.fn.delete(plugin_root, "rf")
   end)
 
-  it("uses System32 tar.exe when present on Windows even if tar is on PATH", function()
+  it("uses System32 tar.exe directly on Windows", function()
     local executed_cmd
-    vim.fn.executable = function(candidate)
-      if candidate == "C:\\Windows\\System32\\tar.exe" or candidate == "tar" then
-        return 1
-      end
-      return 0
-    end
     install.run = function(cmd)
       executed_cmd = cmd
       vim.fn.writefile({ "new-watcher" }, cmd[5] .. "/codediff-watcher" .. extension)
@@ -318,98 +305,5 @@ describe("watcher Windows extraction", function()
     assert.equals("C:\\Windows\\System32\\tar.exe", executed_cmd[1])
     assert.equals("-xf", executed_cmd[2])
     assert.equals("-C", executed_cmd[4])
-  end)
-
-  it("falls back to powershell with ErrorActionPreference Stop when System32 tar.exe is absent", function()
-    local executed_cmd
-    vim.fn.executable = function(candidate)
-      if candidate == "tar" then
-        return 1
-      end
-      return 0
-    end
-    install.run = function(cmd)
-      executed_cmd = cmd
-      local destination = cmd[4]:match("%-DestinationPath '([^']+)'")
-      vim.fn.writefile({ "new-watcher" }, destination .. "/codediff-watcher" .. extension)
-      return true
-    end
-
-    local watcher = require("codediff.core.installer.watcher")
-    local resolved_path, resolved_err
-    watcher.ensure(function(path, err)
-      resolved_path = path
-      resolved_err = err
-    end)
-
-    assert.is_nil(resolved_err)
-    assert.is_not_nil(resolved_path)
-    assert.equals("powershell", executed_cmd[1])
-    assert.equals("-NoProfile", executed_cmd[2])
-    assert.equals("-Command", executed_cmd[3])
-    assert.is_truthy(executed_cmd[4]:match("^%$ErrorActionPreference = 'Stop'; Expand%-Archive"))
-  end)
-end)
-
-describe("common.run PowerShell environment isolation", function()
-  local original_system
-  local original_environ
-
-  before_each(function()
-    original_system = vim.system
-    original_environ = vim.fn.environ
-  end)
-
-  after_each(function()
-    vim.system = original_system
-    vim.fn.environ = original_environ
-  end)
-
-  it("unsets PSModulePath via clear_env when invoking powershell", function()
-    local captured_opts
-    vim.fn.environ = function()
-      return {
-        PATH = "/usr/bin",
-        PSModulePath = "C:\\Program Files\\PowerShell\\7\\Modules",
-        psmodulepath = "duplicate",
-        SystemRoot = "C:\\Windows",
-      }
-    end
-    vim.system = function(_, opts)
-      captured_opts = opts
-      return {
-        wait = function()
-          return { code = 0, stdout = "ok", stderr = "" }
-        end,
-      }
-    end
-
-    local ok, out = install.run({ "powershell", "-NoProfile", "-Command", "Write-Host ok" })
-
-    assert.is_true(ok)
-    assert.equals("ok", out)
-    assert.is_true(captured_opts.clear_env)
-    assert.is_nil(captured_opts.env.PSModulePath)
-    assert.is_nil(captured_opts.env.psmodulepath)
-    assert.equals("C:\\Windows", captured_opts.env.SystemRoot)
-    assert.equals("/usr/bin", captured_opts.env.PATH)
-  end)
-
-  it("does not set clear_env for non-powershell commands", function()
-    local captured_opts
-    vim.system = function(_, opts)
-      captured_opts = opts
-      return {
-        wait = function()
-          return { code = 0, stdout = "", stderr = "" }
-        end,
-      }
-    end
-
-    local ok = install.run({ "tar", "-xf", "archive.zip", "-C", "dest" })
-
-    assert.is_true(ok)
-    assert.is_nil(captured_opts.clear_env)
-    assert.is_nil(captured_opts.env)
   end)
 end)

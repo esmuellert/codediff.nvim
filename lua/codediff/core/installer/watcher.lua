@@ -69,26 +69,11 @@ local function detect_platform()
   return os_name, arch
 end
 
-local function windows_system_tar()
-  local system_root = vim.env.SystemRoot or vim.env.WINDIR or "C:\\Windows"
-  return system_root:gsub("[/\\]+$", "") .. "\\System32\\tar.exe"
-end
-
 local function extract_command(archive, destination, os_name)
   if os_name == "windows" then
-    local system_tar = windows_system_tar()
-    if vim.fn.executable(system_tar) == 1 then
-      return { system_tar, "-xf", archive, "-C", destination }
-    end
-
-    local escaped_archive = archive:gsub("'", "''")
-    local escaped_destination = destination:gsub("'", "''")
-    return {
-      "powershell",
-      "-NoProfile",
-      "-Command",
-      string.format("$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath '%s' -DestinationPath '%s' -Force", escaped_archive, escaped_destination),
-    }
+    local system_root = vim.env.SystemRoot or "C:\\Windows"
+    local system_tar = system_root:gsub("[/\\]+$", "") .. "\\System32\\tar.exe"
+    return { system_tar, "-xf", archive, "-C", destination }
   end
   return { "tar", "-xzf", archive, "-C", destination }
 end
