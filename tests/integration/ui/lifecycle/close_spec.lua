@@ -138,6 +138,34 @@ describe("CodeDiff close", function()
     assert.is_nil(lifecycle.get_session(tabpage))
   end)
 
+  it("keeps borrowed unnamed buffers and their edits during exit-on-close cleanup", function()
+    local tabpage = create_session(true)
+    local session = lifecycle.get_session(tabpage)
+    local original, modified = session.original_bufnr, session.modified_bufnr
+    session.original_source = { kind = "buffer", bufnr = original }
+    session.modified_source = { kind = "buffer", bufnr = modified }
+    vim.api.nvim_buf_set_lines(original, 0, -1, false, { "unsaved original" })
+    vim.api.nvim_buf_set_lines(modified, 0, -1, false, { "unsaved modified" })
+    local original_cmd = vim.cmd
+    local qall_called = false
+    vim.cmd = function(command)
+      if command == "qall" then
+        qall_called = true
+        return
+      end
+      return original_cmd(command)
+    end
+    local ok, closed = pcall(lifecycle.close, tabpage)
+    vim.cmd = original_cmd
+    assert.is_true(ok)
+    assert.is_true(closed)
+    assert.is_true(qall_called)
+    assert.is_true(vim.api.nvim_buf_is_valid(original))
+    assert.is_true(vim.api.nvim_buf_is_valid(modified))
+    assert.same({ "unsaved original" }, vim.api.nvim_buf_get_lines(original, 0, -1, false))
+    assert.same({ "unsaved modified" }, vim.api.nvim_buf_get_lines(modified, 0, -1, false))
+  end)
+
   it("closes through the :CodeDiff toggle", function()
     local tabpage = create_session(false)
 

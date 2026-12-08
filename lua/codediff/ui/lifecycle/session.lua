@@ -95,6 +95,8 @@ function M.create_session(tabpage, session_config, panes)
     original_revision = session_config.original_revision,
     modified_revision = session_config.modified_revision,
     source_revisions = session_config.source_revisions,
+    original_source = session_config.original_source,
+    modified_source = session_config.modified_source,
 
     -- Buffers & Windows
     original_bufnr = original_bufnr,

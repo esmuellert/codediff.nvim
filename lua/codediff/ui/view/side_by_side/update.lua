@@ -52,7 +52,7 @@ local function reload_side(win, info, is_virtual)
   end
 
   if vim.api.nvim_buf_is_valid(info.bufnr) then
-    if is_virtual then
+    if info.source or is_virtual then
       vim.api.nvim_win_set_buf(win, info.bufnr)
     else
       show_real_file_buffer(win, info.bufnr)
@@ -192,8 +192,22 @@ function M.update(tabpage, session_config, auto_scroll_to_first_hunk)
   local modified_is_virtual = is_virtual_revision(session_config.modified_revision)
 
   -- Prepare new buffer information
-  local original_info = prepare_buffer(original_is_virtual, session_config.git_root, session_config.original_revision, session_config.original)
-  local modified_info = prepare_buffer(modified_is_virtual, session_config.git_root, session_config.modified_revision, session_config.modified)
+  local original_info = prepare_buffer(
+    original_is_virtual,
+    session_config.git_root,
+    session_config.original_revision,
+    session_config.original,
+    session_config.original_source,
+    old_original_buf
+  )
+  local modified_info = prepare_buffer(
+    modified_is_virtual,
+    session_config.git_root,
+    session_config.modified_revision,
+    session_config.modified,
+    session_config.modified_source,
+    old_modified_buf
+  )
 
   -- Determine if we need to wait for virtual file content
   local wait_state = {

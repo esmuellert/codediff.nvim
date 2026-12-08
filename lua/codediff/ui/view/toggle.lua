@@ -83,6 +83,8 @@ local function rerender_current_file(tabpage)
     original_revision = session.original_revision,
     modified_revision = session.modified_revision,
     source_revisions = session.source_revisions,
+    original_source = session.original_source,
+    modified_source = session.modified_source,
   }
   return require("codediff.ui.view").update(tabpage, session_config, false)
 end

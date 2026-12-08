@@ -73,7 +73,7 @@ describe("Command Completion", function()
     end)
 
     it("Contains expected subcommands", function()
-      for _, name in ipairs({ "file", "pr", "install" }) do
+      for _, name in ipairs({ "file", "buffer", "disk", "pr", "install" }) do
         assert.is_true(vim.tbl_contains(commands.SUBCOMMANDS, name), "missing subcommand " .. name)
       end
     end)
@@ -83,6 +83,19 @@ describe("Command Completion", function()
     it("Returns consistent results on repeated calls", function()
       assert.same(git.get_rev_candidates(repo.dir), git.get_rev_candidates(repo.dir))
     end)
+  end)
+
+  it("completes buffer numbers and current/alternate symbols for both operands", function()
+    local buf = vim.api.nvim_create_buf(true, false)
+    for _, line in ipairs({ "CodeDiff buffer ", "CodeDiff buffer % " }) do
+      local candidates = commands.complete("", line)
+      assert.is_true(vim.tbl_contains(candidates, tostring(buf)))
+      assert.is_true(vim.tbl_contains(candidates, "%"))
+      assert.is_true(vim.tbl_contains(candidates, "#"))
+    end
+    local lead = tostring(buf)
+    assert.is_true(vim.tbl_contains(commands.complete(lead, "CodeDiff buffer " .. lead), lead))
+    vim.api.nvim_buf_delete(buf, { force = true })
   end)
 
   describe(":CodeDiff file completion", function()
@@ -97,6 +110,10 @@ describe("Command Completion", function()
       if prev_cwd then
         vim.fn.chdir(prev_cwd)
       end
+    end)
+
+    it("completes disk file paths", function()
+      assert.is_true(vim.tbl_contains(commands.complete("a.", "CodeDiff disk a."), "a.txt"))
     end)
 
     it("Completes both files and revisions for argument 1", function()

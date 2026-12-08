@@ -48,7 +48,12 @@ end
 ---@param git_root string?
 ---@param revision string?
 ---@param ref Path `.relative` builds the codediff:// URL; `.absolute` identifies the real file
-function M.prepare_buffer(is_virtual, git_root, revision, ref)
+---@param source ComparisonSource?
+---@param previous number?
+function M.prepare_buffer(is_virtual, git_root, revision, ref, source, previous)
+  if source then
+    return { bufnr = require("codediff.core.source").prepare_buffer(source, previous), needs_edit = false, source = source }
+  end
   if not is_virtual and ref.absolute == "" then
     local buf = vim.api.nvim_create_buf(false, true)
     vim.bo[buf].buftype = "nofile"
@@ -179,6 +184,13 @@ end
 -- Install a resolved input in the existing pane, without reopening the view.
 function M.update_content(session, side, input, lines)
   local buf = session[side .. "_bufnr"]
+  if input.kind == "buffer" then
+    return input.bufnr
+  elseif input.kind == "disk" then
+    M.set_lines(buf, lines)
+    vim.bo[buf].modified = false
+    return buf
+  end
   if not input.path or input.path.absolute == "" then
     return buf
   end

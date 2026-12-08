@@ -6,6 +6,7 @@ local keymaps = require("codediff.ui.lifecycle.keymaps")
 local session = require("codediff.ui.lifecycle.session")
 local state = require("codediff.ui.lifecycle.state")
 local welcome_window = require("codediff.ui.view.welcome_window")
+local source = require("codediff.core.source")
 
 -- Autocmd group for cleanup
 local augroup = vim.api.nvim_create_augroup("codediff_lifecycle", { clear = true })
@@ -54,13 +55,13 @@ local function cleanup_diff(tabpage)
 
   -- Delete virtual buffers if they're still valid
   if vim.api.nvim_buf_is_valid(diff.original_bufnr) then
-    if is_virtual_revision(diff.original_revision) and not accessors.is_buffer_shared(diff.original_bufnr, tabpage) then
+    if (is_virtual_revision(diff.original_revision) or source.is_owned(diff.original_bufnr)) and not accessors.is_buffer_shared(diff.original_bufnr, tabpage) then
       pcall(vim.api.nvim_buf_delete, diff.original_bufnr, { force = true })
     end
   end
 
   if vim.api.nvim_buf_is_valid(diff.modified_bufnr) then
-    if is_virtual_revision(diff.modified_revision) and not accessors.is_buffer_shared(diff.modified_bufnr, tabpage) then
+    if (is_virtual_revision(diff.modified_revision) or source.is_owned(diff.modified_bufnr)) and not accessors.is_buffer_shared(diff.modified_bufnr, tabpage) then
       pcall(vim.api.nvim_buf_delete, diff.modified_bufnr, { force = true })
     end
   end
@@ -267,7 +268,14 @@ local function cleanup_for_quit(tabpage)
 
   -- Collect all codediff-owned buffer numbers before cleanup_diff removes tracking
   local bufs_to_delete = {}
+  local borrowed = {}
   if diff then
+    for _, side in ipairs({ "original", "modified" }) do
+      local input = diff[side .. "_source"]
+      if input and input.kind == "buffer" then
+        borrowed[input.bufnr] = true
+      end
+    end
     -- Explorer / history panel buffer
     local panel_view = diff.panel and diff.panel.view
     if panel_view and panel_view.bufnr then
@@ -291,7 +299,7 @@ local function cleanup_for_quit(tabpage)
 
   -- Now force-delete all collected buffers that aren't real files worth keeping
   for bufnr, _ in pairs(bufs_to_delete) do
-    if vim.api.nvim_buf_is_valid(bufnr) then
+    if not borrowed[bufnr] and vim.api.nvim_buf_is_valid(bufnr) then
       local bt = vim.bo[bufnr].buftype
       local name = vim.api.nvim_buf_get_name(bufnr)
       -- Keep real, named, on-disk file buffers; delete everything else

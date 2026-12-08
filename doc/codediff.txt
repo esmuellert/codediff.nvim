@@ -114,7 +114,7 @@ Requirements:
 
 Behavior:
 - Left buffer: git revision (readonly)
-- Right buffer: current buffer (readonly)
+- Right buffer: current buffer (editable)
 - Opens in a new tab
 - Async operation (won't block Neovim)
 
@@ -122,6 +122,31 @@ File comparison mode:
 >vim
   :CodeDiff file file_a.txt file_b.txt
 <
+
+Buffer comparison mode:                                    *codediff-buffer*
+>vim
+  :ls
+  :CodeDiff buffer 3 7
+  :CodeDiff buffer # %
+<
+Compare two existing buffers, including unnamed buffers with unsaved changes.
+Use buffer numbers, % (or 0) for the current buffer, or # for the alternate
+buffer. Both sides stay live and keep their permissions and undo history.
+
+Current buffer vs disk:                                      *codediff-disk*
+>vim
+  :CodeDiff disk
+  :CodeDiff disk path/to/file.txt
+<
+The original side shows the current disk content in a read-only buffer. The
+modified side is the current buffer, including unsaved edits. Without a path,
+use the current buffer's file; unnamed buffers require an explicit file path.
+The disk side reads the file directly even if another buffer has unsaved edits
+to that file. It refreshes after :w and external file changes. Use do to copy
+a disk hunk into the current buffer. dp cannot change the read-only disk side.
+
+Neither command requires Git. Both support --inline and --side-by-side and
+preserve user buffers when the comparison closes.
 
 Directory comparison mode:
 >vim
