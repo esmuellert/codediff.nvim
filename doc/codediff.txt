@@ -542,16 +542,17 @@ CodeDiff defines highlight groups matching VSCode's diff colors:
 - CodeDiffHelpDesc - descriptions in keymap help (links to Normal)
 - CodeDiffGutterInsert - Gutter insert sign (defaults to CodeDiffLineInsert)
 - CodeDiffGutterDelete - Gutter delete sign (defaults to CodeDiffLineDelete)
-- CodeDiffGutterInsertNumber - Gutter insert line number (defaults to CodeDiffCharInsert)
-- CodeDiffGutterDeleteNumber - Gutter delete line number (defaults to CodeDiffCharDelete)
+- CodeDiffGutterInsertNumber - Gutter insert line number (defaults generated from CodeDiffCharInsert)
+- CodeDiffGutterDeleteNumber - Gutter delete line number (defaults generated from CodeDiffCharDelete)
 
 Default behavior:
 - Uses DiffAdd and DiffDelete for line-level highlights
 - Full-file highlighting for added, untracked, and deleted files is disabled by default
 - Set diff.highlight_added_deleted_files = true to enable it with line_insert and line_delete
-- Character-level highlights auto-adjusted based on vim.o.background:
-  - Dark themes: brightness multiplied by 1.4
-  - Light themes: brightness multiplied by 0.92
+- Character highlight defaults are generated from the line highlights using
+  char_brightness (1.4 on dark backgrounds or 0.92 on light backgrounds by default).
+  Colorschemes can define or link CodeDiffCharInsert and CodeDiffCharDelete.
+  Explicit char_insert and char_delete settings take precedence.
 
 Customization examples:
 >lua

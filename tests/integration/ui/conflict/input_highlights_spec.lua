@@ -81,8 +81,8 @@ describe('Issue #387 regression — conflict-mode input panes stay green on Text
       assert.equal(0, g.CodeDiffLineDelete or 0,
         label .. " must NOT have CodeDiffLineDelete (red); VSCode uses one color for both inputs. Got: "
           .. vim.inspect(g))
-      assert.equal(0, g.CodeDiffCharDelete or 0,
-        label .. " must NOT have CodeDiffCharDelete. Got: " .. vim.inspect(g))
+      assert.equal(0, g["CodeDiffCharDeleteRender"] or 0,
+        label .. " must NOT have character delete highlights. Got: " .. vim.inspect(g))
     end
 
     -- Initial render must paint both panes green (matches VSCode).

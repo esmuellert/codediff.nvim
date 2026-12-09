@@ -19,6 +19,7 @@ local MAX_SYNTAX_LINE_BYTES = 4096
 
 -- Cache for merged highlight groups (syntax fg + diff bg)
 local merged_hl_cache = {}
+local merged_char_syntax = {}
 
 -- ============================================================================
 -- Syntax highlighting for virt_lines via treesitter
@@ -26,7 +27,7 @@ local merged_hl_cache = {}
 
 -- Get or create a merged highlight group combining syntax fg with diff bg
 -- @param syntax_hl string: treesitter highlight group (e.g., "@keyword")
--- @param diff_hl string: diff background group ("CodeDiffLineDelete" or "CodeDiffCharDelete")
+-- @param diff_hl string: diff background group ("CodeDiffLineDelete" or "CodeDiffCharDeleteRender")
 -- @return string: merged highlight group name
 local function get_merged_hl(syntax_hl, diff_hl)
   local key = syntax_hl .. "+" .. diff_hl
@@ -37,15 +38,19 @@ local function get_merged_hl(syntax_hl, diff_hl)
   -- Resolve the actual highlight values
   local syntax_def = vim.api.nvim_get_hl(0, { name = syntax_hl, link = false })
   local diff_def = vim.api.nvim_get_hl(0, { name = diff_hl, link = false })
+  local merged_name = "CodeDiffInline_" .. syntax_hl:gsub("[%.@]", "_") .. "_" .. diff_hl
+  local is_char_delete = diff_hl == "CodeDiffCharDeleteRender"
 
   if not syntax_def.fg and not syntax_def.bold and not syntax_def.italic then
     -- Syntax group has no useful styling, just use diff highlight
+    if is_char_delete and merged_char_syntax[syntax_hl] then
+      vim.api.nvim_set_hl(0, merged_name, { link = diff_hl })
+    end
     merged_hl_cache[key] = diff_hl
     return diff_hl
   end
 
   -- Create merged group: syntax fg/style + diff bg
-  local merged_name = "CodeDiffInline_" .. syntax_hl:gsub("[%.@]", "_") .. "_" .. diff_hl
   local merged_def = {
     bg = diff_def.bg,
     fg = syntax_def.fg,
@@ -56,7 +61,18 @@ local function get_merged_hl(syntax_hl, diff_hl)
   }
   vim.api.nvim_set_hl(0, merged_name, merged_def)
   merged_hl_cache[key] = merged_name
+  if is_char_delete then
+    merged_char_syntax[syntax_hl] = true
+  end
   return merged_name
+end
+
+-- Existing virtual text refers to merged groups, which copy rather than link colors.
+function M.refresh_char_highlights()
+  merged_hl_cache = {}
+  for syntax_hl in pairs(merged_char_syntax) do
+    get_merged_hl(syntax_hl, "CodeDiffCharDeleteRender")
+  end
 end
 
 -- Normalize and merge 1-based inclusive line ranges
@@ -252,7 +268,7 @@ local function build_highlighted_virt_line(line_text, char_ranges, syntax_hls, b
   end
 
   -- Determine diff highlight for each byte position
-  -- nil = CodeDiffLineDelete, true = CodeDiffCharDelete
+  -- nil = CodeDiffLineDelete, true = CodeDiffCharDeleteRender
   local char_delete_at = {}
   if char_ranges then
     for _, range in ipairs(char_ranges) do
@@ -270,7 +286,7 @@ local function build_highlighted_virt_line(line_text, char_ranges, syntax_hls, b
   local prev_hl = nil
 
   local function get_hl_at(col)
-    local diff_hl = char_delete_at[col] and "CodeDiffCharDelete" or base_hl
+    local diff_hl = char_delete_at[col] and "CodeDiffCharDeleteRender" or base_hl
     local syn_hl = syntax_at[col]
     if syn_hl then
       return get_merged_hl(syn_hl, diff_hl)
@@ -411,7 +427,7 @@ local function apply_modified_char_highlights(bufnr, inner_changes, modified_lin
       if line_idx >= 0 then
         pcall(vim.api.nvim_buf_set_extmark, bufnr, M.ns_inline, line_idx, start_col - 1, {
           end_col = end_col - 1,
-          hl_group = "CodeDiffCharInsert",
+          hl_group = "CodeDiffCharInsertRender",
           priority = 200,
         })
       end
@@ -422,7 +438,7 @@ local function apply_modified_char_highlights(bufnr, inner_changes, modified_lin
         pcall(vim.api.nvim_buf_set_extmark, bufnr, M.ns_inline, first_idx, start_col - 1, {
           end_line = first_idx + 1,
           end_col = 0,
-          hl_group = "CodeDiffCharInsert",
+          hl_group = "CodeDiffCharInsertRender",
           priority = 200,
         })
       end
@@ -432,7 +448,7 @@ local function apply_modified_char_highlights(bufnr, inner_changes, modified_lin
           pcall(vim.api.nvim_buf_set_extmark, bufnr, M.ns_inline, idx, 0, {
             end_line = idx + 1,
             end_col = 0,
-            hl_group = "CodeDiffCharInsert",
+            hl_group = "CodeDiffCharInsertRender",
             priority = 200,
           })
         end
@@ -442,7 +458,7 @@ local function apply_modified_char_highlights(bufnr, inner_changes, modified_lin
         if last_idx >= 0 and last_idx ~= first_idx and end_line <= buf_line_count then
           pcall(vim.api.nvim_buf_set_extmark, bufnr, M.ns_inline, last_idx, 0, {
             end_col = end_col - 1,
-            hl_group = "CodeDiffCharInsert",
+            hl_group = "CodeDiffCharInsertRender",
             priority = 200,
           })
         end
