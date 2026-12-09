@@ -117,17 +117,19 @@ describe("Inline virt_lines syntax highlighting", function()
     end
 
     assert.is_truthy(virt_chunks, "Should have virt_line chunks")
-    -- Without syntax, chunks should only use CodeDiffLineDelete/CodeDiffCharDelete
+    -- Without syntax, chunks should only use CodeDiffLineDelete/CodeDiffCharDeleteRender
     for _, chunk in ipairs(virt_chunks) do
       local hl = chunk[2]
-      assert.is_true(hl == "CodeDiffLineDelete" or hl == "CodeDiffCharDelete", "Without syntax, should only use diff highlights, got: " .. tostring(hl))
+      assert.is_true(hl == "CodeDiffLineDelete" or hl == "CodeDiffCharDeleteRender", "Without syntax, should only use diff highlights, got: " .. tostring(hl))
     end
 
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
 
   -- Test 7: syntax highlights work with char-level diff ranges
-  it("merges syntax and char-level diff highlights correctly", function()
+  it("updates merged character highlights without rerendering on ColorScheme", function()
+    vim.api.nvim_set_hl(0, "@number", { fg = 0xabcdef })
+    vim.api.nvim_set_hl(0, "CodeDiffCharDelete", { bg = 0x123456 })
     local buf = vim.api.nvim_create_buf(false, true)
     vim.bo[buf].filetype = "lua"
 
@@ -151,22 +153,24 @@ describe("Inline virt_lines syntax highlighting", function()
 
     assert.is_truthy(virt_chunks, "Should have virt_line chunks")
 
-    -- Should have both merged syntax highlights AND char-delete highlights
-    local has_char_delete_merged = false
+    local group
     for _, chunk in ipairs(virt_chunks) do
-      local hl = chunk[2]
-      -- Char-delete merged with syntax would contain "CharDelete" in the name
-      if hl and hl:match("CodeDiffInline_.*CodeDiffCharDelete") then
-        has_char_delete_merged = true
+      if chunk[1] == "1" then
+        group = chunk[2]
+        break
       end
     end
+    assert.is_not_nil(group)
+    local before = vim.api.nvim_get_hl(0, { name = group, link = false })
+    assert.equals(0xabcdef, before.fg)
+    assert.equals(0x123456, before.bg)
 
-    -- The changed character "1" should have a merged char-delete + number highlight
-    -- (or just CodeDiffCharDelete if the number highlight has no fg)
-    -- Either way, the rendering should not error
-    assert.is_true(#virt_chunks > 2, "Should have multiple chunks with syntax + diff")
+    vim.api.nvim_set_hl(0, "CodeDiffCharDelete", { bg = 0x654321 })
+    vim.cmd("doautocmd ColorScheme")
+    assert.equals(0x654321, vim.api.nvim_get_hl(0, { name = group, link = false }).bg)
 
     vim.api.nvim_buf_delete(buf, { force = true })
+    vim.cmd.colorscheme("default")
   end)
 
   -- Test 8: Real Lua function gets correct treesitter token highlights on virt_lines

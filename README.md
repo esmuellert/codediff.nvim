@@ -136,11 +136,11 @@ Both methods automatically place the library in the plugin root directory.
       line_delete = "DiffDelete",   -- Line-level deletions
 
       -- Character-level: accepts highlight group names or hex colors
-      -- If specified, these override char_brightness calculation
-      char_insert = nil,            -- Character-level insertions (nil = auto-derive)
-      char_delete = nil,            -- Character-level deletions (nil = auto-derive)
+      -- Explicit values override the colorscheme's CodeDiffCharInsert/Delete groups
+      char_insert = nil,            -- Character-level insertions (nil = colorscheme or fallback)
+      char_delete = nil,            -- Character-level deletions (nil = colorscheme or fallback)
 
-      -- Brightness multiplier (only used when char_insert/char_delete are nil)
+      -- Brightness multiplier (used to generate char_insert/char_delete fallbacks)
       -- nil = auto-detect based on background (1.4 for dark, 0.92 for light)
       char_brightness = nil,        -- Auto-adjust based on your colorscheme
 

@@ -117,7 +117,7 @@ describe("Inline Diff Rendering", function()
     local has_char_insert = false
     for _, mark in ipairs(marks) do
       local details = mark[4]
-      if details.hl_group == "CodeDiffCharInsert" then
+      if details.hl_group == "CodeDiffCharInsertRender" then
         has_char_insert = true
         break
       end
@@ -250,7 +250,7 @@ describe("Inline Diff Rendering", function()
       if details.virt_lines then
         for _, virt_line in ipairs(details.virt_lines) do
           for _, chunk in ipairs(virt_line) do
-            if chunk[2] == "CodeDiffCharDelete" then
+            if chunk[2] == "CodeDiffCharDeleteRender" then
               found_char_delete_in_virt = true
               break
             end
@@ -259,7 +259,7 @@ describe("Inline Diff Rendering", function()
       end
     end
 
-    assert.is_true(found_char_delete_in_virt, "Virtual lines should contain CodeDiffCharDelete chunks for changed characters")
+    assert.is_true(found_char_delete_in_virt, "Virtual lines should contain CodeDiffCharDeleteRender chunks for changed characters")
 
     vim.api.nvim_buf_delete(buf, { force = true })
   end)

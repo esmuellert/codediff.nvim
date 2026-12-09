@@ -309,11 +309,11 @@ function M.render_diff(left_bufnr, right_bufnr, original_lines, modified_lines, 
     if mapping.inner_changes then
       for _, inner in ipairs(mapping.inner_changes) do
         if not is_empty_range(inner.original) then
-          apply_char_highlight(left_bufnr, inner.original, "CodeDiffCharDelete", original_lines)
+          apply_char_highlight(left_bufnr, inner.original, "CodeDiffCharDeleteRender", original_lines)
         end
 
         if not is_empty_range(inner.modified) then
-          apply_char_highlight(right_bufnr, inner.modified, "CodeDiffCharInsert", modified_lines)
+          apply_char_highlight(right_bufnr, inner.modified, "CodeDiffCharInsertRender", modified_lines)
         end
       end
     end
@@ -410,10 +410,10 @@ function M.render_single_buffer(bufnr, diff, side)
   local line_hl, char_hl
   if side == "original" then
     line_hl = "CodeDiffLineDelete"
-    char_hl = "CodeDiffCharDelete"
+    char_hl = "CodeDiffCharDeleteRender"
   else
     line_hl = "CodeDiffLineInsert"
-    char_hl = "CodeDiffCharInsert"
+    char_hl = "CodeDiffCharInsertRender"
   end
 
   for _, mapping in ipairs(diff.changes) do
@@ -489,7 +489,7 @@ function M.render_merge_view(left_bufnr, right_bufnr, base_to_left_diff, base_to
       for _, inner in ipairs(change.inner_changes) do
         local inner_range = inner.modified
         if inner_range and not is_empty_range(inner_range) then
-          apply_char_highlight(left_bufnr, inner_range, "CodeDiffCharInsert", left_lines)
+          apply_char_highlight(left_bufnr, inner_range, "CodeDiffCharInsertRender", left_lines)
         end
       end
     end
@@ -504,7 +504,7 @@ function M.render_merge_view(left_bufnr, right_bufnr, base_to_left_diff, base_to
       for _, inner in ipairs(change.inner_changes) do
         local inner_range = inner.modified
         if inner_range and not is_empty_range(inner_range) then
-          apply_char_highlight(right_bufnr, inner_range, "CodeDiffCharInsert", right_lines)
+          apply_char_highlight(right_bufnr, inner_range, "CodeDiffCharInsertRender", right_lines)
         end
       end
     end

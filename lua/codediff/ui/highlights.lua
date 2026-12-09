@@ -117,6 +117,21 @@ local function resolve_char_highlight(configured_value, fallback_bg, fallback_ct
   return result
 end
 
+local function setup_char_highlight(public, render, configured, derived_bg, fallback_bg, ctermbg)
+  local fallback = public .. "Fallback"
+  vim.api.nvim_set_hl(0, fallback, { bg = derived_bg or fallback_bg, ctermbg = ctermbg })
+  vim.api.nvim_set_hl(0, public, { link = fallback, default = true })
+
+  if configured then
+    local hl = resolve_char_highlight(configured, fallback_bg, ctermbg)
+    vim.api.nvim_set_hl(0, render, hl)
+  else
+    vim.api.nvim_set_hl(0, render, { link = public })
+  end
+
+  return effective_bg(vim.api.nvim_get_hl(0, { name = render, link = false }))
+end
+
 -- Returns the base 256 color palette index of rgb color cube where r, g, b are 0-5 inclusive.
 local function base256_color(r, g, b)
   return 16 + r * 36 + g * 6 + b
@@ -138,37 +153,11 @@ function M.setup()
   vim.api.nvim_set_hl(0, "CodeDiffLineInsert", line_insert_color)
   vim.api.nvim_set_hl(0, "CodeDiffLineDelete", line_delete_color)
 
-  -- Character-level highlights: use explicit values if provided, otherwise derive from line highlights
-  local char_insert_color
-  local char_delete_color
-
-  -- Auto-detect brightness based on background if not explicitly set
   local brightness = opts.char_brightness or (vim.o.background == "light" and 0.92 or 1.4)
-
-  if opts.char_insert then
-    -- Explicit char_insert provided - use it directly
-    char_insert_color = resolve_char_highlight(opts.char_insert, 0x2a4556, base256_color(0, 2, 0))
-  else
-    -- Derive from line_insert with brightness adjustment
-    char_insert_color = {
-      bg = adjust_brightness(line_insert_color.bg, brightness) or 0x2a4556,
-      ctermbg = base256_color(0, 2, 0),
-    }
-  end
-
-  if opts.char_delete then
-    -- Explicit char_delete provided - use it directly
-    char_delete_color = resolve_char_highlight(opts.char_delete, 0x4b2a3d, base256_color(2, 0, 0))
-  else
-    -- Derive from line_delete with brightness adjustment
-    char_delete_color = {
-      bg = adjust_brightness(line_delete_color.bg, brightness) or 0x4b2a3d,
-      ctermbg = base256_color(2, 0, 0),
-    }
-  end
-
-  vim.api.nvim_set_hl(0, "CodeDiffCharInsert", char_insert_color)
-  vim.api.nvim_set_hl(0, "CodeDiffCharDelete", char_delete_color)
+  local insert_bg, insert_ctermbg =
+    setup_char_highlight("CodeDiffCharInsert", "CodeDiffCharInsertRender", opts.char_insert, adjust_brightness(line_insert_color.bg, brightness), 0x2a4556, base256_color(0, 2, 0))
+  local delete_bg, delete_ctermbg =
+    setup_char_highlight("CodeDiffCharDelete", "CodeDiffCharDeleteRender", opts.char_delete, adjust_brightness(line_delete_color.bg, brightness), 0x4b2a3d, base256_color(2, 0, 0))
 
   vim.api.nvim_set_hl(0, "CodeDiffGutterInsert", { link = "CodeDiffLineInsert", default = true })
   vim.api.nvim_set_hl(0, "CodeDiffGutterDelete", { link = "CodeDiffLineDelete", default = true })
@@ -176,13 +165,13 @@ function M.setup()
   -- Neovim applies number_hl_group to virtual lines anchored to the same buffer line.
   -- Keep these groups foreground-only so filler rows do not inherit a colored number-column background.
   vim.api.nvim_set_hl(0, "CodeDiffGutterInsertNumber", {
-    fg = char_insert_color.bg,
-    ctermfg = char_insert_color.ctermbg,
+    fg = insert_bg,
+    ctermfg = insert_ctermbg,
     default = true,
   })
   vim.api.nvim_set_hl(0, "CodeDiffGutterDeleteNumber", {
-    fg = char_delete_color.bg,
-    ctermfg = char_delete_color.ctermbg,
+    fg = delete_bg,
+    ctermfg = delete_ctermbg,
     default = true,
   })
 
@@ -314,6 +303,11 @@ function M.setup()
     link = "FloatTitle",
     default = true,
   })
+
+  local inline = package.loaded["codediff.ui.inline"]
+  if inline then
+    inline.refresh_char_highlights()
+  end
 
   -- Re-derive when the user switches colorscheme at runtime. Without this, the
   -- CodeDiffLineInsert/Delete colors are frozen to whatever scheme was active

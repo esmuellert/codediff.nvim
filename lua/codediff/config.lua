@@ -9,11 +9,11 @@ M.defaults = {
     line_delete = "DiffDelete", -- Line-level deletions (base color)
 
     -- Character-level highlights: accepts highlight group names or color values
-    -- If specified, these override char_brightness calculation
-    char_insert = nil, -- Character-level insertions (if nil, derived from line_insert with char_brightness)
-    char_delete = nil, -- Character-level deletions (if nil, derived from line_delete with char_brightness)
+    -- If specified, these override char_brightness calculation and any colorscheme-provided highlights
+    char_insert = nil,
+    char_delete = nil,
 
-    -- Brightness multiplier for character-level highlights (only used if char_insert/char_delete are nil)
+    -- Brightness multiplier for generated character-level highlight fallbacks (when colorscheme does not provide)
     -- nil = auto-detect based on background (1.4 for dark, 0.92 for light)
     -- Set explicit value to override: char_brightness = 1.2
     char_brightness = nil,

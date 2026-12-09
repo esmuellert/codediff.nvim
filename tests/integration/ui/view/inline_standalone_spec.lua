@@ -44,7 +44,7 @@ local function get_inline_extmarks(bufnr)
     if details.virt_lines and #details.virt_lines > 0 then
       has_virt_lines = true
     end
-    if details.hl_group and (details.hl_group == "CodeDiffLineInsert" or details.hl_group == "CodeDiffCharInsert") then
+    if details.hl_group and (details.hl_group == "CodeDiffLineInsert" or details.hl_group == "CodeDiffCharInsertRender") then
       has_insert_hl = true
     end
   end
