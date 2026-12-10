@@ -3,7 +3,7 @@
 local M = {}
 
 -- Subcommands available for :CodeDiff
-M.SUBCOMMANDS = { "merge", "file", "dir", "history", "pr", "install" }
+M.SUBCOMMANDS = { "merge", "file", "buffer", "disk", "dir", "history", "pr", "install" }
 
 local git = require("codediff.core.git")
 local ap = require("codediff.core.argparse")
@@ -13,6 +13,7 @@ local parse = require("codediff.commands.parse")
 local handlers = {
   git_diff = require("codediff.commands.handlers.git_diff"),
   file_diff = require("codediff.commands.handlers.file_diff"),
+  buffer_diff = require("codediff.commands.handlers.buffer_diff"),
   dir_diff = require("codediff.commands.handlers.dir_diff"),
   history = require("codediff.commands.handlers.history"),
   pull_request = require("codediff.commands.handlers.pull_request"),
@@ -61,6 +62,16 @@ end
 -- Completor: file paths.
 local function complete_files(ctx)
   return vim.fn.getcompletion(ctx.arg_lead or "", "file")
+end
+
+local function complete_buffers()
+  local candidates = { "%", "#" }
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.bo[buf].buflisted then
+      candidates[#candidates + 1] = tostring(buf)
+    end
+  end
+  return candidates
 end
 
 -- Completor: directory paths (for --repo/-C).
@@ -198,6 +209,23 @@ local function build_app()
   )
 
   app:subcommand(pr_command)
+
+  app:subcommand(
+    ap.Command.new("buffer"):about("Compare two existing buffers")
+      :arg(Arg.new("original"):completor(complete_buffers))
+      :arg(Arg.new("modified"):completor(complete_buffers))
+      :handler(function(m)
+        handlers.buffer_diff.run(m:get_one("original"), m:get_one("modified"), parse.to_global_opts(m))
+      end)
+  )
+
+  app:subcommand(
+    ap.Command.new("disk"):about("Compare the current buffer with a disk file")
+      :arg(Arg.new("file"):completor(complete_files))
+      :handler(function(m)
+        handlers.buffer_diff.disk(m:get_one("file"), parse.to_global_opts(m))
+      end)
+  )
 
   app:subcommand(ap.Command.new("file"):arg(Arg.new("a"):completor(complete_files_or_revisions)):arg(Arg.new("b"):completor(complete_files_or_revisions)):handler(function(m)
     local go = parse.to_global_opts(m)

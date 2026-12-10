@@ -306,7 +306,7 @@ function M.attach(tabpage)
   }, Controller)
   session.refresh = self
   self.group = vim.api.nvim_create_augroup("CodeDiffRefresh_" .. tabpage, { clear = true })
-  vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI", "TextChangedP", "FileChangedShellPost" }, {
+  vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI", "TextChangedP", "FileChangedShellPost", "BufWritePost" }, {
     group = self.group,
     callback = function(event)
       if not self:valid() or self.applying then
@@ -360,6 +360,8 @@ function M.begin(tabpage, request)
   self.loading = true
   if request then
     self.session.source_revisions = request.source_revisions
+    self.session.original_source = request.original_source
+    self.session.modified_source = request.modified_source
   end
   return self.generation
 end

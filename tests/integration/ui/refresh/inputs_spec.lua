@@ -46,6 +46,27 @@ describe("refresh input snapshots", function()
     assert.same(session.original, sources.original.path)
   end)
 
+  it("reads explicit unnamed buffers instead of treating empty paths as empty content", function()
+    session.original = require("codediff.core.path").empty()
+    session.modified = require("codediff.core.path").empty()
+    session.original_source = { kind = "buffer", bufnr = buffers[1] }
+    session.modified_source = { kind = "buffer", bufnr = buffers[2] }
+    local before = snapshot.capture(session)
+    vim.api.nvim_buf_set_lines(buffers[1], 0, -1, false, { "edited original" })
+    local result
+    snapshot.read(session, { buffer = true }, before, function(err, data)
+      assert.is_nil(err)
+      result = data
+    end)
+    assert.same({ "edited original" }, result.original)
+    assert.same({ "old 2" }, result.modified)
+    assert.same({}, callbacks)
+    assert.is_false(snapshot.same(before, result))
+    assert.is_true(snapshot.valid(result))
+    vim.api.nvim_buf_set_lines(buffers[2], 0, -1, false, { "newer edit" })
+    assert.is_false(snapshot.valid(result))
+  end)
+
   it("settles all candidates before returning and does not mutate displayed buffers", function()
     local result
     snapshot.read(session, { index = true }, snapshot.capture(session), function(err, data)

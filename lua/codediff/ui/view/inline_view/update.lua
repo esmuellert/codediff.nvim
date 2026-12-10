@@ -44,7 +44,7 @@ end
 --- @param session_config SessionConfig
 --- @param is_virtual boolean
 --- @return number bufnr
-local function open_modified_for_update(win, session_config, is_virtual)
+local function open_modified_for_update(win, session_config, is_virtual, previous)
   if is_virtual then
     local mod_buf = new_scratch()
     vim.bo[mod_buf].modifiable = true
@@ -52,11 +52,15 @@ local function open_modified_for_update(win, session_config, is_virtual)
     return mod_buf
   end
 
-  local info = prepare_buffer(false, session_config.git_root, nil, session_config.modified)
+  local info = prepare_buffer(false, session_config.git_root, nil, session_config.modified, session_config.modified_source, previous)
   if info.needs_edit then
     return open_real_file(win, info.target)
   end
-  show_real_file_buffer(win, info.bufnr)
+  if info.source then
+    vim.api.nvim_win_set_buf(win, info.bufnr)
+  else
+    show_real_file_buffer(win, info.bufnr)
+  end
   return info.bufnr
 end
 
@@ -67,6 +71,9 @@ end
 --- @param is_virtual boolean
 --- @param done function Called when an async fetch lands
 local function fill_original_for_update(orig_buf, session_config, is_virtual, done)
+  if session_config.original_source then
+    return
+  end
   if is_virtual then
     -- Retargeting can leave the original path empty (a file added in the
     -- modified revision), so fall back to the modified side's path.
@@ -140,8 +147,13 @@ function M.update(tabpage, session_config, auto_scroll_to_first_hunk)
   local original_is_virtual = is_virtual_revision(session_config.original_revision)
   local modified_is_virtual = is_virtual_revision(session_config.modified_revision)
 
-  local orig_buf = new_scratch()
-  local mod_buf = open_modified_for_update(modified_win, session_config, modified_is_virtual)
+  local orig_buf
+  if session_config.original_source then
+    orig_buf = prepare_buffer(false, session_config.git_root, nil, session_config.original, session_config.original_source, session.original_bufnr).bufnr
+  else
+    orig_buf = new_scratch()
+  end
+  local mod_buf = open_modified_for_update(modified_win, session_config, modified_is_virtual, session.modified_bufnr)
   welcome_window.sync(modified_win)
 
   local should_auto_scroll = auto_scroll_to_first_hunk == true

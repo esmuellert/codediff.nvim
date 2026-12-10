@@ -15,7 +15,10 @@ function M.describe(session)
   local requested = session.source_revisions or {}
   local sources = {}
   for _, side in ipairs({ "original", "modified" }) do
+    local explicit = session[side .. "_source"]
     sources[side] = {
+      kind = explicit and explicit.kind,
+      bufnr = explicit and explicit.bufnr,
       path = session[side],
       revision = requested[side] or session[side .. "_revision"],
       resolved = session[side .. "_revision"],
@@ -37,7 +40,7 @@ function M.capture(session)
 end
 
 local function same_source(first, second)
-  return first and second and first.revision == second.revision and vim.deep_equal(first.path, second.path)
+  return first and second and first.kind == second.kind and first.bufnr == second.bufnr and first.revision == second.revision and vim.deep_equal(first.path, second.path)
 end
 
 function M.same(first, second)
@@ -98,7 +101,15 @@ function M.read(session, event, previous, done)
     if input then
       remaining = remaining + 1
       local old = previous and previous.sources[side]
-      if not input.path or input.path.absolute == "" then
+      if input.kind == "buffer" then
+        assert(input.bufnr and api.nvim_buf_is_valid(input.bufnr), "Comparison buffer no longer exists")
+        data[side] = M.lines(input.bufnr)
+        data.ticks[input.bufnr] = api.nvim_buf_get_changedtick(input.bufnr)
+        finish()
+      elseif input.kind == "disk" then
+        data[side] = require("codediff.core.source").read_disk(input.path)
+        finish()
+      elseif not input.path or input.path.absolute == "" then
         data[side] = side == "base" and {} or { "" }
         finish()
       elseif policy.is_working(input.revision) then

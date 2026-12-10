@@ -553,6 +553,29 @@ Compare two files without Git:
 :CodeDiff file file_a.txt file_b.txt
 ```
 
+#### Buffers and Saved Content
+
+Compare existing buffers, including unnamed buffers with unsaved changes:
+
+```vim
+:ls
+:CodeDiff buffer 3 7
+:CodeDiff buffer # %
+```
+
+Use buffer numbers from `:ls`, `%` (or `0`) for the current buffer, and `#` for the alternate buffer. Both inputs remain live and retain their editing permissions and undo history.
+
+Compare the current buffer with its saved content or another file on disk:
+
+```vim
+:CodeDiff disk
+:CodeDiff disk path/to/file.txt
+```
+
+The original side reads the file directly and is read-only; the modified side is the current buffer. Edits refresh the diff, and saving with `:w` updates the disk side. External file changes also refresh the disk side without replacing unsaved buffer content. An unnamed buffer requires an explicit disk path.
+
+Both commands work without Git, support `--inline` and `--side-by-side`, and preserve user buffers when the comparison closes. Use `do` to copy a disk hunk into the current buffer; `dp` cannot change the read-only disk side.
+
 #### Two Directories
 
 Compare two directories without Git:

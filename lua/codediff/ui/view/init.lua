@@ -27,6 +27,8 @@ end
 ---@field git_root string?
 ---@field original Path
 ---@field modified Path
+---@field original_source ComparisonSource? Explicit buffer or disk input
+---@field modified_source ComparisonSource? Explicit buffer or disk input
 ---@field original_revision string?
 ---@field modified_revision string?
 ---@field source_revisions { original: string?, modified: string? }? Requested refs before resolution; retained for refresh

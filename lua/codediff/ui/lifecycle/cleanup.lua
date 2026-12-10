@@ -6,6 +6,7 @@ local keymaps = require("codediff.ui.lifecycle.keymaps")
 local session = require("codediff.ui.lifecycle.session")
 local state = require("codediff.ui.lifecycle.state")
 local welcome_window = require("codediff.ui.view.welcome_window")
+local source = require("codediff.core.source")
 
 -- Autocmd group for cleanup
 local augroup = vim.api.nvim_create_augroup("codediff_lifecycle", { clear = true })
@@ -54,13 +55,13 @@ local function cleanup_diff(tabpage)
 
   -- Delete virtual buffers if they're still valid
   if vim.api.nvim_buf_is_valid(diff.original_bufnr) then
-    if is_virtual_revision(diff.original_revision) and not accessors.is_buffer_shared(diff.original_bufnr, tabpage) then
+    if (is_virtual_revision(diff.original_revision) or source.is_owned(diff.original_bufnr)) and not accessors.is_buffer_shared(diff.original_bufnr, tabpage) then
       pcall(vim.api.nvim_buf_delete, diff.original_bufnr, { force = true })
     end
   end
 
   if vim.api.nvim_buf_is_valid(diff.modified_bufnr) then
-    if is_virtual_revision(diff.modified_revision) and not accessors.is_buffer_shared(diff.modified_bufnr, tabpage) then
+    if (is_virtual_revision(diff.modified_revision) or source.is_owned(diff.modified_bufnr)) and not accessors.is_buffer_shared(diff.modified_bufnr, tabpage) then
       pcall(vim.api.nvim_buf_delete, diff.modified_bufnr, { force = true })
     end
   end
@@ -92,6 +93,28 @@ local function cleanup_diff(tabpage)
 
   -- Remove from tracking
   active_diffs[tabpage] = nil
+end
+
+local function close_tab(tabpage)
+  if vim.api.nvim_tabpage_is_valid(tabpage) then
+    if #vim.api.nvim_list_tabpages() == 1 then
+      vim.cmd("tabnew")
+    end
+    local tab_nr = vim.api.nvim_tabpage_get_number(tabpage)
+    -- Keep the other live input's edits even when 'hidden' is disabled.
+    vim.cmd("hide " .. tab_nr .. "tabclose")
+  end
+  cleanup_diff(tabpage)
+end
+
+local function has_unloaded_input(diff)
+  for _, side in ipairs({ "original", "modified" }) do
+    local input = diff[side .. "_source"]
+    if input and input.kind == "buffer" and not vim.api.nvim_buf_is_loaded(input.bufnr) then
+      return true
+    end
+  end
+  return false
 end
 
 local function owns_window(diff, winid)
@@ -158,7 +181,9 @@ function M.setup_autocmds()
             local is_single_window = diff.single_pane == true or diff.layout == "inline"
             local diff_win_count = count_diff_windows()
             local threshold = is_single_window and 0 or 1
-            if diff_win_count <= threshold then
+            if has_unloaded_input(diff) then
+              close_tab(tabpage)
+            elseif diff_win_count <= threshold then
               cleanup_diff(tabpage)
             end
             break
@@ -190,6 +215,30 @@ function M.setup_autocmds()
     end,
   })
 
+  -- Explicit live inputs cannot be reconstructed from their paths. Once one
+  -- is unloaded or deleted, close every comparison that borrowed it.
+  vim.api.nvim_create_autocmd({ "BufUnload", "BufDelete", "BufWipeout" }, {
+    group = augroup,
+    callback = function(args)
+      for tabpage, diff in pairs(session.get_active_diffs()) do
+        for _, side in ipairs({ "original", "modified" }) do
+          local input = diff[side .. "_source"]
+          if input and input.kind == "buffer" and input.bufnr == args.buf then
+            -- Buffer events forbid layout changes. A reload such as :edit!
+            -- also emits BufUnload, so check the final state after it finishes.
+            vim.schedule(function()
+              if session.get_active_diffs()[tabpage] ~= diff or vim.api.nvim_buf_is_loaded(args.buf) then
+                return
+              end
+              close_tab(tabpage)
+            end)
+            break
+          end
+        end
+      end
+    end,
+  })
+
   -- Fallback: When entering a buffer, check if we need cleanup
   vim.api.nvim_create_autocmd("BufEnter", {
     group = augroup,
@@ -210,7 +259,9 @@ function M.setup_autocmds()
           local diff_win_count = count_diff_windows()
           local is_single_window = diff.single_pane == true or diff.layout == "inline"
           local threshold = is_single_window and 0 or 1
-          if diff_win_count <= threshold then
+          if has_unloaded_input(diff) then
+            close_tab(tabpage)
+          elseif diff_win_count <= threshold then
             cleanup_diff(tabpage)
           end
         end
@@ -267,7 +318,14 @@ local function cleanup_for_quit(tabpage)
 
   -- Collect all codediff-owned buffer numbers before cleanup_diff removes tracking
   local bufs_to_delete = {}
+  local borrowed = {}
   if diff then
+    for _, side in ipairs({ "original", "modified" }) do
+      local input = diff[side .. "_source"]
+      if input and input.kind == "buffer" then
+        borrowed[input.bufnr] = true
+      end
+    end
     -- Explorer / history panel buffer
     local panel_view = diff.panel and diff.panel.view
     if panel_view and panel_view.bufnr then
@@ -291,7 +349,7 @@ local function cleanup_for_quit(tabpage)
 
   -- Now force-delete all collected buffers that aren't real files worth keeping
   for bufnr, _ in pairs(bufs_to_delete) do
-    if vim.api.nvim_buf_is_valid(bufnr) then
+    if not borrowed[bufnr] and vim.api.nvim_buf_is_valid(bufnr) then
       local bt = vim.bo[bufnr].buftype
       local name = vim.api.nvim_buf_get_name(bufnr)
       -- Keep real, named, on-disk file buffers; delete everything else
@@ -319,12 +377,7 @@ function M.close(tabpage)
     return true
   end
 
-  if #vim.api.nvim_list_tabpages() == 1 then
-    vim.cmd("tabnew")
-  end
-  local tab_nr = vim.api.nvim_tabpage_get_number(tabpage)
-  vim.cmd(tab_nr .. "tabclose")
-  cleanup_diff(tabpage)
+  close_tab(tabpage)
   return true
 end
 

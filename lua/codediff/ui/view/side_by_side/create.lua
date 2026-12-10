@@ -59,7 +59,9 @@ end
 --- @param info table From prepare_buffer
 --- @param is_virtual boolean
 local function load_side(win, info, is_virtual)
-  if is_virtual then
+  if info.source then
+    vim.api.nvim_win_set_buf(win, info.bufnr)
+  elseif is_virtual then
     if info.needs_edit then
       vim.cmd("edit! " .. vim.fn.fnameescape(info.target))
       info.bufnr = vim.api.nvim_get_current_buf()
@@ -80,8 +82,8 @@ local function open_diff_panes(session_config)
   local original_is_virtual = is_virtual_revision(session_config.original_revision)
   local modified_is_virtual = is_virtual_revision(session_config.modified_revision)
 
-  local original_info = prepare_buffer(original_is_virtual, session_config.git_root, session_config.original_revision, session_config.original)
-  local modified_info = prepare_buffer(modified_is_virtual, session_config.git_root, session_config.modified_revision, session_config.modified)
+  local original_info = prepare_buffer(original_is_virtual, session_config.git_root, session_config.original_revision, session_config.original, session_config.original_source)
+  local modified_info = prepare_buffer(modified_is_virtual, session_config.git_root, session_config.modified_revision, session_config.modified, session_config.modified_source)
 
   local original_win = vim.api.nvim_get_current_win()
   load_side(original_win, original_info, original_is_virtual)
