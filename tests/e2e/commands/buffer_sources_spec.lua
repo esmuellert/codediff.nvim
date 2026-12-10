@@ -32,6 +32,132 @@ for _, layout in ipairs({ "side-by-side", "inline" }) do
       ready()
     end
 
+    local function open_buffers(exit_on_close)
+      local buffers = screen:exec([[
+        local exit_on_close = ...
+        local a = vim.api.nvim_create_buf(true, false)
+        local b = vim.api.nvim_create_buf(true, false)
+        vim.api.nvim_buf_set_lines(a, 0, -1, false, { 'unsaved left' })
+        vim.api.nvim_buf_set_lines(b, 0, -1, false, { 'unsaved right' })
+        vim.api.nvim_set_current_buf(b)
+        vim.cmd('CodeDiff buffer ' .. a .. ' ' .. b .. (exit_on_close and ' --exit-on-close' or ''))
+        refresh_test.tab = vim.api.nvim_get_current_tabpage()
+        return { a, b }
+      ]], { exit_on_close or false })
+      ready()
+      screen:exec([[
+        refresh_test.controller = refresh_session().refresh
+        refresh_test.closes = 0
+        local tab = refresh_test.tab
+        vim.api.nvim_create_autocmd('User', {
+          pattern = 'CodeDiffClose',
+          callback = function(event)
+            if event.data.tabpage == tab then refresh_test.closes = refresh_test.closes + 1 end
+          end,
+        })
+      ]])
+      return buffers
+    end
+
+    local function expect_closed()
+      screen:await(function()
+        h.assert_no_errors(screen)
+        return screen:exec([[
+          return not vim.api.nvim_tabpage_is_valid(refresh_test.tab) and refresh_session() == nil
+        ]])
+      end, "removing the comparison input did not close its tab")
+      h.idle(screen)
+    end
+
+    for _, command in ipairs({ "bunload", "bdelete", "bwipeout" }) do
+      it("closes on " .. command .. " of either live input and preserves the other buffer", function()
+        for removed = 1, 2 do
+          local buffers = open_buffers()
+          -- Closing the last window of the remaining modified buffer must hide it.
+          screen:exec("vim.o.hidden = false")
+          screen:command(command .. "! " .. buffers[removed])
+          expect_closed()
+          assert.same({ true, true, removed == 1 and "unsaved right" or "unsaved left", true, 1 }, screen:exec([[
+            local buf = ...
+            return { vim.api.nvim_buf_is_valid(buf), vim.api.nvim_buf_is_loaded(buf),
+              vim.api.nvim_buf_get_lines(buf, 0, -1, false)[1],
+              refresh_test.controller.closed, refresh_test.closes }
+          ]], { buffers[3 - removed] }))
+          assert.is_false(screen:exec("return vim.api.nvim_buf_is_loaded(...)", { buffers[removed] }))
+          screen:exec("vim.o.hidden = true")
+        end
+      end)
+    end
+
+    it("closes disk comparisons when their live input is unloaded and deletes the disk snapshot", function()
+      local file = directory .. "/saved.txt"
+      vim.fn.writefile({ "saved text" }, file)
+      screen:exec([[
+        vim.api.nvim_create_buf(true, false)
+        vim.cmd('edit ' .. vim.fn.fnameescape(...))
+        vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'unsaved text' })
+        vim.cmd('CodeDiff disk')
+        refresh_test.tab = vim.api.nvim_get_current_tabpage()
+      ]], { file })
+      ready()
+      local panes = h.panes(screen)
+      screen:command("bunload! " .. panes.modified.buf)
+      expect_closed()
+      assert.is_false(screen:exec("return vim.api.nvim_buf_is_valid(...)", { panes.original.buf }))
+    end)
+
+    it("closes every comparison using an unloaded input while preserving the current unrelated tab", function()
+      local buffers = open_buffers()
+      local tabs = screen:exec([[
+        local a, b = ...
+        local first = refresh_test.tab
+        vim.cmd('CodeDiff buffer ' .. b .. ' ' .. a)
+        refresh_test.tab = vim.api.nvim_get_current_tabpage()
+        return { first, refresh_test.tab }
+      ]], buffers)
+      ready()
+      screen:command("tabnew")
+      local current = screen:exec("return vim.api.nvim_get_current_tabpage()")
+      screen:command("bunload! " .. buffers[1])
+      expect_closed()
+      assert.same({ false, false, current, "unsaved right" }, screen:exec([[
+        local first, buf = ...
+        return { vim.api.nvim_tabpage_is_valid(first),
+          require('codediff.ui.lifecycle').get_session(first) ~= nil,
+          vim.api.nvim_get_current_tabpage(), vim.api.nvim_buf_get_lines(buf, 0, -1, false)[1] }
+      ]], { tabs[1], buffers[2] }))
+    end)
+
+    it("keeps a comparison open when :edit! reloads its live input or an unrelated buffer is removed", function()
+      local file = directory .. "/reload.txt"
+      vim.fn.writefile({ "saved text" }, file)
+      screen:exec([[
+        vim.cmd('edit ' .. vim.fn.fnameescape(...))
+        vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'unsaved text' })
+        vim.cmd('CodeDiff disk')
+        refresh_test.tab = vim.api.nvim_get_current_tabpage()
+      ]], { file })
+      ready()
+      screen:command("edit!")
+      h.expect_lines(screen, "modified", { "saved text" })
+      screen:exec([[
+        local unrelated = vim.api.nvim_create_buf(true, false)
+        vim.api.nvim_buf_delete(unrelated, { force = true })
+      ]])
+      h.idle(screen)
+      assert.is_true(screen:exec("return vim.api.nvim_tabpage_is_valid(refresh_test.tab) and refresh_session() ~= nil"))
+    end)
+
+    it("leaves a replacement tab when the last comparison loses its input, even with --exit-on-close", function()
+      local buffers = open_buffers(true)
+      screen:command("tabonly!")
+      screen:command("bunload! " .. buffers[1])
+      expect_closed()
+      assert.same({ 1, "unsaved right" }, screen:exec([[
+        return { #vim.api.nvim_list_tabpages(), vim.api.nvim_buf_get_lines(..., 0, -1, false)[1] }
+      ]], { buffers[2] }))
+    end)
+
     it("compares unnamed buffers, follows edits on both sides and preserves them on close (#51)", function()
       local buffers = screen:exec([[
         local a = vim.api.nvim_create_buf(true, false)
