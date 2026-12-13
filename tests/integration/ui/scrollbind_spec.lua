@@ -57,6 +57,99 @@ describe("native scrollbind", function()
     assert.is_true(vim.wo[right].scrollbind)
   end)
 
+  describe("leading virt_lines_above alignment", function()
+    local function assert_aligned_after_scroll(orig_lines, mod_lines, check_orig, check_mod)
+      local left = make_window(orig_lines)
+      vim.cmd("rightbelow vsplit")
+      local right = make_window(mod_lines)
+      local left_buf = vim.api.nvim_win_get_buf(left)
+      local right_buf = vim.api.nvim_win_get_buf(right)
+
+      require("codediff.ui.view.render").compute_and_render(left_buf, right_buf, orig_lines, mod_lines, true, false, left, right, true)
+
+      vim.api.nvim_set_current_win(right)
+      vim.api.nvim_win_set_cursor(right, { check_mod, 0 })
+      vim.cmd("normal! zz")
+      vim.cmd("redraw")
+
+      local orig_pos = vim.fn.screenpos(left, check_orig, 1)
+      local mod_pos = vim.fn.screenpos(right, check_mod, 1)
+      assert.is_true(orig_pos.row > 0, "expected original line " .. check_orig .. " to be visible")
+      assert.is_true(mod_pos.row > 0, "expected modified line " .. check_mod .. " to be visible")
+      assert.are.equal(mod_pos.row, orig_pos.row)
+    end
+
+    it("aligns panes when a modified hunk at line 1 places virt_lines_above on original", function()
+      local orig = { "header_old_line" }
+      local mod = { "inc_1", "inc_2", "inc_3", "header_new_line" }
+      for _, line in ipairs(make_content("common", 50)) do
+        orig[#orig + 1] = line
+        mod[#mod + 1] = line
+      end
+
+      assert_aligned_after_scroll(orig, mod, 30, 33)
+    end)
+
+    it("aligns panes when a modified hunk at line 1 places virt_lines_above on modified", function()
+      local orig = { "del_1", "del_2", "del_3", "header_old_line" }
+      local mod = { "header_new_line" }
+      for _, line in ipairs(make_content("common", 50)) do
+        orig[#orig + 1] = line
+        mod[#mod + 1] = line
+      end
+
+      assert_aligned_after_scroll(orig, mod, 33, 30)
+    end)
+
+    it("aligns panes when leading modified-hunk fillers exceed viewport height", function()
+      local orig = { "header_old_line" }
+      local mod = make_content("inc", 30)
+      mod[#mod + 1] = "header_new_line"
+      for _, line in ipairs(make_content("common", 50)) do
+        orig[#orig + 1] = line
+        mod[#mod + 1] = line
+      end
+
+      assert_aligned_after_scroll(orig, mod, 30, 60)
+    end)
+
+    it("aligns panes when leading pure insertion fillers exceed viewport height", function()
+      local orig = make_content("common", 50)
+      local mod = make_content("inc", 30)
+      for _, line in ipairs(make_content("common", 50)) do
+        mod[#mod + 1] = line
+      end
+
+      assert_aligned_after_scroll(orig, mod, 30, 60)
+    end)
+
+    it("aligns panes when the entire file is a single modified hunk with leading fillers", function()
+      local orig = { "header_old_line" }
+      local mod = { "inc_1", "inc_2", "inc_3", "header_new_line" }
+
+      assert_aligned_after_scroll(orig, mod, 1, 4)
+    end)
+
+    it("preserves alignment at line 1 when scrolloff is non-zero", function()
+      local saved_scrolloff = vim.o.scrolloff
+      vim.o.scrolloff = 4
+      local ok, err = pcall(function()
+        local orig = { "header_old_line" }
+        local mod = { "inc_1", "inc_2", "inc_3", "header_new_line" }
+        for _, line in ipairs(make_content("common", 50)) do
+          orig[#orig + 1] = line
+          mod[#mod + 1] = line
+        end
+
+        assert_aligned_after_scroll(orig, mod, 30, 33)
+      end)
+      vim.o.scrolloff = saved_scrolloff
+      if not ok then
+        error(err)
+      end
+    end)
+  end)
+
   it("keeps scrolling monotonic through a full-screen filler block", function()
     -- Neovim reverted #41519 in 0c9012f; version 0.13 alone no longer
     -- guarantees this upstream behavior. Keep the strict repro opt-in for
