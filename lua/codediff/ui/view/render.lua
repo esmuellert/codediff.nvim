@@ -8,10 +8,24 @@ local config = require("codediff.config")
 local diff_module = require("codediff.core.diff")
 local cursor_util = require("codediff.ui.view.cursor")
 
---- Establish native scrollbind between two windows using the anchor technique.
---- Anchors at the first unchanged line for insertions/deletions at the start of
---- a file, so `syncbind` establishes the correct baseline before the view is
---- positioned on the requested hunk.
+--- Count virtual lines anchored above line 1 in `buf` (pure insertions/deletions, modified hunks,
+--- or moved-block annotations).
+--- @param buf number
+--- @return number
+local function count_top_virt_lines(buf)
+  local count = 0
+  local marks = vim.api.nvim_buf_get_extmarks(buf, -1, { 0, 0 }, { 0, -1 }, { details = true, type = "virt_lines" })
+  for _, mark in ipairs(marks) do
+    local details = mark[4]
+    if details.virt_lines_above then
+      count = count + #details.virt_lines
+    end
+  end
+  return count
+end
+
+--- Establish native scrollbind between two windows, accounting for any virtual
+--- lines anchored above line 1.
 --- @param orig_win number
 --- @param mod_win number
 --- @param orig_buf number
@@ -26,35 +40,50 @@ function M.establish_scrollbind(orig_win, mod_win, orig_buf, mod_buf, lines_diff
     end
   end
 
-  -- When the first change is a pure insertion/deletion at line 1, filler
-  -- virt_lines sit above line 1 on one side. Start at the first corresponding
-  -- unchanged line so syncbind establishes the correct baseline.
-  if lines_diff and lines_diff.changes and #lines_diff.changes > 0 then
-    local first = lines_diff.changes[1]
-    local orig_empty = first.original.start_line >= first.original.end_line
-    local mod_empty = first.modified.start_line >= first.modified.end_line
-    if (first.original.start_line == 1 or first.modified.start_line == 1) and (orig_empty or mod_empty) then
-      local anchor_orig = math.max(first.original.end_line, 1)
-      local anchor_mod = math.max(first.modified.end_line, 1)
-      anchor_orig = math.min(anchor_orig, vim.api.nvim_buf_line_count(orig_buf))
-      anchor_mod = math.min(anchor_mod, vim.api.nvim_buf_line_count(mod_buf))
-      set_cursor(orig_win, { anchor_orig, 0 })
-      set_cursor(mod_win, { anchor_mod, 0 })
-      vim.wo[orig_win].scrollbind = true
-      vim.wo[mod_win].scrollbind = true
-      vim.cmd("syncbind")
-      return
-    end
-  end
+  local orig_top_virt = count_top_virt_lines(orig_buf)
+  local mod_top_virt = count_top_virt_lines(mod_buf)
+  local first = (orig_top_virt > 0 or mod_top_virt > 0) and lines_diff and lines_diff.changes and lines_diff.changes[1]
+  local has_unchanged_anchor = first and first.original.end_line <= vim.api.nvim_buf_line_count(orig_buf) and first.modified.end_line <= vim.api.nvim_buf_line_count(mod_buf)
 
-  -- Normal path: establish the native baseline at line 1, then restore the
-  -- requested per-pane cursor positions.
-  set_cursor(orig_win, { 1, 0 })
-  set_cursor(mod_win, { 1, 0 })
-  vim.wo[orig_win].scrollbind = true
-  vim.wo[mod_win].scrollbind = true
-  set_cursor(orig_win, orig_cursor)
-  set_cursor(mod_win, mod_cursor)
+  if has_unchanged_anchor then
+    -- When virtual lines sit above line 1 on either side, anchor scrollbind on the
+    -- first corresponding unchanged line past the leading hunk so both panes
+    -- start at the exact same visual row with topfill = 0 (and bypass Neovim's
+    -- `topfill <= winheight - 1` clamp when leading fillers exceed the viewport).
+    local anchor_orig = first.original.end_line
+    local anchor_mod = first.modified.end_line
+    local saved_orig_so = vim.wo[orig_win].scrolloff
+    local saved_mod_so = vim.wo[mod_win].scrolloff
+    vim.wo[orig_win].scrolloff = 0
+    vim.wo[mod_win].scrolloff = 0
+    vim.api.nvim_win_call(orig_win, function()
+      vim.fn.winrestview({ lnum = anchor_orig, topline = anchor_orig, topfill = 0 })
+    end)
+    vim.api.nvim_win_call(mod_win, function()
+      vim.fn.winrestview({ lnum = anchor_mod, topline = anchor_mod, topfill = 0 })
+    end)
+    vim.wo[orig_win].scrollbind = true
+    vim.wo[mod_win].scrollbind = true
+    vim.wo[orig_win].scrolloff = saved_orig_so
+    vim.wo[mod_win].scrolloff = saved_mod_so
+  else
+    if orig_top_virt > 0 or mod_top_virt > 0 then
+      -- Entire file is covered by the leading hunk; align at line 1 with topfill.
+      vim.api.nvim_win_call(orig_win, function()
+        vim.fn.winrestview({ lnum = 1, topline = 1, topfill = orig_top_virt })
+      end)
+      vim.api.nvim_win_call(mod_win, function()
+        vim.fn.winrestview({ lnum = 1, topline = 1, topfill = mod_top_virt })
+      end)
+    else
+      set_cursor(orig_win, { 1, 0 })
+      set_cursor(mod_win, { 1, 0 })
+    end
+    vim.wo[orig_win].scrollbind = true
+    vim.wo[mod_win].scrollbind = true
+    set_cursor(orig_win, orig_cursor)
+    set_cursor(mod_win, mod_cursor)
+  end
 end
 
 function M.diff_options()
