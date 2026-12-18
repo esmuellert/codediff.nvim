@@ -163,8 +163,13 @@ function M.compute_syntax_highlights(lines, filetype, ranges)
   for _, range in ipairs(target_ranges) do
     local r_start, r_end = range[1], range[2]
     for id, node in query:iter_captures(root, source, r_start - 1, r_end) do
+      -- Skip captures without a style (@spell, @nospell, private _ ones): the last capture of a column wins its color
+      local capture = query.captures[id]
+      if capture == "spell" or capture == "nospell" or capture:sub(1, 1) == "_" then
+        goto continue
+      end
       local r1, c1, r2, c2 = node:range()
-      local hl_group = "@" .. query.captures[id]
+      local hl_group = "@" .. capture
 
       -- Handle single-line captures
       if r1 == r2 then
@@ -195,6 +200,8 @@ function M.compute_syntax_highlights(lines, filetype, ranges)
           end
         end
       end
+
+      ::continue::
     end
   end
 
