@@ -310,4 +310,40 @@ describe("Inline virt_lines syntax highlighting", function()
 
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
+
+  -- Test 13: captures without a style, such as @spell, do not override the comment color
+  it("keeps comment highlights when the query also captures @spell", function()
+    -- Lua's query has `(comment) @comment @spell`, so the comment is captured twice
+    local result = inline.compute_syntax_highlights({ "-- deleted comment" }, "lua")
+
+    assert.is_truthy(result[1], "Line 1 should have syntax highlights")
+    for _, hl in ipairs(result[1]) do
+      assert.are_not.equal("@spell", hl.hl_group)
+    end
+
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[buf].filetype = "lua"
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "local x = 1" })
+
+    local original = { "-- deleted comment", "local x = 1" }
+    local modified = { "local x = 1" }
+    local lines_diff = diff.compute_diff(original, modified)
+    inline.render_inline_diff(buf, lines_diff, original, modified, { filetype = "lua" })
+
+    local marks = vim.api.nvim_buf_get_extmarks(buf, inline.ns_inline, 0, -1, { details = true })
+    local virt_chunks = nil
+    for _, mark in ipairs(marks) do
+      local details = mark[4]
+      if details.virt_lines and #details.virt_lines > 0 then
+        virt_chunks = details.virt_lines[1]
+        break
+      end
+    end
+
+    assert.is_truthy(virt_chunks, "Should have virt_line chunks")
+    assert.equals("-- deleted comment", virt_chunks[1][1])
+    assert.is_truthy(virt_chunks[1][2]:match("^CodeDiffInline__comment_"), "Comment should keep its color, got " .. virt_chunks[1][2])
+
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
 end)
