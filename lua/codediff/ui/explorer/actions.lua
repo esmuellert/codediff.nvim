@@ -248,6 +248,7 @@ function M.toggle_staged_view(explorer)
     path = target_file.path,
     old_path = target_file.old_path,
     status = target_file.status,
+    submodule = target_file.submodule,
     git_root = explorer.data.git_root,
     group = target_group,
   })
@@ -275,7 +276,7 @@ end
 -- @param file_path: relative path to file
 -- @param group: "staged", "unstaged", or "conflicts"
 -- @return boolean: true if operation was initiated
-function M.toggle_stage_file(git_root, file_path, group)
+function M.toggle_stage_file(git_root, file_path, group, submodule)
   if not git_root then
     vim.notify("Stage/unstage only available in git mode", vim.log.levels.WARN)
     return false
@@ -300,6 +301,10 @@ function M.toggle_stage_file(git_root, file_path, group)
       end
     end)
   elseif group == "unstaged" then
+    if submodule and submodule.dirty and not submodule.commit_changed then
+      vim.notify("Commit changes inside " .. file_path .. " first", vim.log.levels.INFO)
+      return false
+    end
     -- Stage file
     git.stage_file(git_root, file_path, function(err)
       if err then
@@ -373,7 +378,7 @@ function M.toggle_stage_entry(explorer, tree)
     -- File uses path
     local path = node.data.path
     if path then
-      M.toggle_stage_file(explorer.data.git_root, path, group)
+      M.toggle_stage_file(explorer.data.git_root, path, group, node.data.submodule)
     end
   end
 end

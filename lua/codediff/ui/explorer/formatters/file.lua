@@ -8,7 +8,7 @@ return function(ctx)
   local left = {
     { segments = common.prefix(ctx) },
     {
-      segments = { { text = ctx.filename, hl = "Normal" } },
+      segments = { { text = ctx.filename .. (ctx.submodule and " (submodule)" or ""), hl = "Normal" } },
       truncate_priority = 2,
     },
   }

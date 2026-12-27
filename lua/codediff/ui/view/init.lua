@@ -103,6 +103,38 @@ function M.show(tabpage, session_config, jump)
   return true
 end
 
+function M.show_submodule(tabpage, file)
+  local details = file.submodule
+  local lines = {}
+  if details.before and details.after and details.before ~= details.after then
+    lines[#lines + 1] = ("Submodule commit: %s → %s"):format(details.before:sub(1, 7), details.after:sub(1, 7))
+  elseif details.commit_changed then
+    lines[#lines + 1] = "Submodule commit changed"
+  elseif file.status == "A" and details.after then
+    lines[#lines + 1] = "Submodule added at " .. details.after:sub(1, 7)
+  elseif file.status == "D" then
+    lines[#lines + 1] = "Submodule removed"
+  end
+  if details.dirty then
+    lines[#lines + 1] = file.path .. " has uncommitted changes"
+  end
+  if #lines == 0 then
+    lines[1] = file.status == "!" and "Submodule has a merge conflict" or "Submodule changed"
+  end
+
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].readonly = true
+  lifecycle.update_merge(tabpage, false)
+  if get_layout(nil, tabpage) == "inline" then
+    require("codediff.ui.view.inline_view").show_welcome(tabpage, buf)
+  else
+    side_by_side.show_welcome(tabpage, buf)
+  end
+end
+
 function M.show_welcome(tabpage)
   local session = lifecycle.get_session(tabpage)
   local win = session and session.modified_win

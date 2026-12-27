@@ -50,7 +50,8 @@ function M.toggle_stage(ctx)
     end
 
     local explorer_module = require("codediff.ui.explorer")
-    explorer_module.toggle_stage_file(explorer.data.git_root, file_path, group)
+    local selected = explorer.data.current_selection
+    explorer_module.toggle_stage_file(explorer.data.git_root, file_path, group, selected and selected.submodule)
     return
   end
 

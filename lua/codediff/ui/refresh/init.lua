@@ -89,6 +89,10 @@ end
 -- Publish only actual data changes. Edited Result buffers are never reseeded.
 function Controller:publish(data, redraw)
   local session = self.session
+  local selected = session.panel and session.panel.data.current_selection
+  if selected and selected.submodule then
+    return
+  end
   local changed = not inputs.same(self.last, data)
   local result_changed = session.result_bufnr and not vim.deep_equal(self.last and self.last.result, inputs.lines(session.result_bufnr))
   if session.result_bufnr and changed then
@@ -410,7 +414,7 @@ function M.select(tabpage, file, opts)
     return true
   end
   local comparison = panels.comparison(panel, file)
-  if not comparison then
+  if not comparison and not file.submodule then
     return false
   end
   if panel.name == "explorer" then
@@ -419,6 +423,12 @@ function M.select(tabpage, file, opts)
       modeline = false,
       data = { tabpage = tabpage, path = file.path, status = file.status },
     })
+  end
+  if file.submodule then
+    M.begin(tabpage, {})
+    require("codediff.ui.view").show_submodule(tabpage, file)
+    M.ready(tabpage)
+    return true
   end
   local same = session.single_side == comparison.single_side
     and session.merge == comparison.conflict
