@@ -26,29 +26,6 @@ local function untracked_mode()
   return UNTRACKED_MODES[mode] and mode or "all"
 end
 
--- Check if a git status code indicates a merge conflict
--- Git uses these status codes for conflicts:
--- U = unmerged (both modified, added by us/them, deleted by us/them)
--- A on both sides = both added
--- D on both sides = both deleted
-local function is_conflict_status(index_status, worktree_status)
-  -- UU = both modified (most common)
-  -- AA = both added
-  -- DD = both deleted
-  -- AU/UA = added by us/them
-  -- DU/UD = deleted by us/them
-  if index_status == "U" or worktree_status == "U" then
-    return true
-  end
-  if index_status == "A" and worktree_status == "A" then
-    return true
-  end
-  if index_status == "D" and worktree_status == "D" then
-    return true
-  end
-  return false
-end
-
 -- Get git status for current repository (async)
 -- git_root: absolute path to git repository root
 -- callback: function(err, status_result) where status_result is:
@@ -60,8 +37,9 @@ end
 function M.get_status(git_root, callback, pathspec)
   -- Trailing `-- <paths>` scopes the status to a pathspec (nil/empty = all files).
   -- `-u<mode>` (untracked-files scan; #389) is read from explorer.untracked config.
+  -- Porcelain v2 distinguishes changed submodule commits from dirty contents.
   run_git_async(
-    vim.list_extend({ "status", "--porcelain", "-z", "-u" .. untracked_mode(), "-M", "--" }, pathspec or {}), -- -M to detect renames
+    vim.list_extend({ "status", "--porcelain=v2", "-z", "-u" .. untracked_mode(), "-M", "--" }, pathspec or {}), -- -M to detect renames
     { cwd = git_root, no_optional_locks = true },
     function(err, output)
       if err then
@@ -75,54 +53,68 @@ function M.get_status(git_root, callback, pathspec)
         conflicts = {},
       }
 
+      local pending = 1
+      local function done()
+        pending = pending - 1
+        if pending == 0 then
+          callback(nil, result)
+        end
+      end
+
       local entries = vim.split(output, "\0", { plain = true, trimempty = true })
       local i = 1
       while i <= #entries do
         local line = entries[i]
-        if #line >= 3 then
-          local index_status = line:sub(1, 1)
-          local worktree_status = line:sub(2, 2)
-          local path, old_path = line:sub(4), nil
-
-          -- Porcelain -z provides raw paths; renamed entries put the old name
-          -- in the following record, without quoting or an ambiguous arrow.
-          if index_status == "R" or index_status == "C" or worktree_status == "R" or worktree_status == "C" then
+        local kind = line:sub(1, 1)
+        if kind == "?" then
+          table.insert(result.unstaged, { path = line:sub(3), status = "??" })
+        elseif kind == "u" then
+          local xy, sub, path = line:match("^u (%S+) (%S+) " .. string.rep("%S+ ", 7) .. "(.*)$")
+          table.insert(result.conflicts, { path = path, status = "!", conflict_type = xy, submodule = sub:sub(1, 1) == "S" and {} or nil })
+        elseif kind == "1" or kind == "2" then
+          local xy, sub, head_mode, index_mode, head_oid, index_oid, path = line:match("^. (%S+) (%S+) (%S+) (%S+) %S+ (%S+) (%S+) (.*)$")
+          local old_path
+          if kind == "2" then
+            path = path:match("^%S+ (.*)$")
             i = i + 1
             old_path = entries[i]
           end
-          local is_rename = old_path ~= nil
-
-          -- Check for merge conflicts first (takes priority)
-          if is_conflict_status(index_status, worktree_status) then
-            table.insert(result.conflicts, {
+          local is_submodule = sub:sub(1, 1) == "S" or head_mode == "160000" or index_mode == "160000"
+          local index_status, worktree_status = xy:sub(1, 1), xy:sub(2, 2)
+          if index_status ~= "." then
+            table.insert(result.staged, {
               path = path,
-              status = "!", -- Use ! symbol for conflicts
-              conflict_type = index_status .. worktree_status, -- Store original status (e.g., "UU", "AA")
+              status = index_status,
+              old_path = old_path,
+              submodule = is_submodule and {
+                before = head_mode == "160000" and head_oid or nil,
+                after = index_mode == "160000" and index_oid or nil,
+              } or nil,
             })
-          else
-            -- Staged changes (index has changes)
-            if index_status ~= " " and index_status ~= "?" then
-              table.insert(result.staged, {
-                path = path,
-                status = index_status,
-                old_path = is_rename and old_path or nil, -- Store old path if rename
-              })
+          end
+          if worktree_status ~= "." then
+            local details
+            if is_submodule then
+              details = {
+                before = index_mode == "160000" and index_oid or nil,
+                dirty = sub:sub(1, 1) == "S" and sub:sub(3) ~= "..",
+                commit_changed = sub:sub(2, 2) == "C",
+              }
+              if details.commit_changed then
+                pending = pending + 1
+                run_git_async({ "-C", git_root .. "/" .. path, "rev-parse", "--verify", "HEAD" }, {}, function(read_err, oid)
+                  details.after = not read_err and vim.trim(oid) or nil
+                  done()
+                end)
+              end
             end
-
-            -- Unstaged changes (worktree has changes)
-            if worktree_status ~= " " then
-              table.insert(result.unstaged, {
-                path = path,
-                status = worktree_status == "?" and "??" or worktree_status,
-                old_path = is_rename and old_path or nil,
-              })
-            end
+            table.insert(result.unstaged, { path = path, status = worktree_status, old_path = old_path, submodule = details })
           end
         end
         i = i + 1
       end
 
-      callback(nil, result)
+      done()
     end
   )
 end

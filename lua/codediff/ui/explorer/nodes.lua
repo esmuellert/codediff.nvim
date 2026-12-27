@@ -123,6 +123,7 @@ function M.create_file_nodes(files, git_root, group)
         path = file.path,
         status = file.status,
         old_path = file.old_path, -- For renames: original path before rename
+        submodule = file.submodule,
         icon = icon,
         icon_color = icon_color,
         status_symbol = status_info.symbol,
@@ -255,6 +256,7 @@ function M.create_tree_file_nodes(files, git_root, group)
             path = file.path,
             status = file.status,
             old_path = file.old_path,
+            submodule = file.submodule,
             icon = icon,
             icon_color = icon_color,
             status_symbol = status_info.symbol,
@@ -335,6 +337,7 @@ local function file_context(node, data, explorer_config)
   return {
     path = full_path,
     filename = filename,
+    submodule = data.submodule ~= nil,
     directory = directory,
     old_path = data.old_path,
     group = data.group,

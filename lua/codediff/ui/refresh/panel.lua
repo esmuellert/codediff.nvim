@@ -176,7 +176,7 @@ function M.same_selection(first, second)
       return false
     end
   end
-  return true
+  return vim.deep_equal(first.submodule, second.submodule)
 end
 
 function M.set_selection(panel, file)
@@ -194,7 +194,7 @@ function M.comparison(panel, file)
   local data = panel.data
   data.resolved_revisions = data.resolved_revisions or {}
   file = file or data.current_selection
-  if not file or not file.path or file.path == "" then
+  if not file or not file.path or file.path == "" or file.submodule then
     return
   end
   local original, modified = file.old_path or file.path, file.path

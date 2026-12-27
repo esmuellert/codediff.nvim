@@ -151,3 +151,116 @@ describe("explorer file select: directory comparison", function()
     )
   end)
 end)
+
+describe("explorer file select: submodules", function()
+  local parent, child, group, saved_cwd
+
+  after_each(function()
+    if group then
+      vim.api.nvim_del_augroup_by_id(group)
+    end
+    require("codediff.ui.lifecycle").cleanup_all()
+    while vim.fn.tabpagenr("$") > 1 do
+      vim.cmd("tabclose!")
+    end
+    vim.fn.chdir(saved_cwd)
+    parent.cleanup()
+    child.cleanup()
+  end)
+
+  it("previews and stages a gitlink without entering its directory (#628)", function()
+    saved_cwd = vim.fn.getcwd()
+    parent, child = h.create_temp_git_repo(), h.create_temp_git_repo()
+    local name = "nested repo"
+    child.write_file("file.txt", { "original" })
+    local original = child.commit("original")
+    parent.write_file("tracked.txt", { "original" })
+    parent.command({ "-c", "protocol.file.allow=always", "submodule", "add", child.dir, name })
+    parent.commit("add submodule")
+    child.write_file("file.txt", { "next" })
+    local updated = child.commit("next")
+    parent.command({ "-C", name, "fetch", "origin" })
+    parent.write_file("tracked.txt", { "changed" })
+    parent.write_file(name .. "/file.txt", { "dirty" })
+
+    local entered = false
+    group = vim.api.nvim_create_augroup("CodeDiffTestSubmoduleEnter", { clear = true })
+    vim.api.nvim_create_autocmd("BufEnter", {
+      group = group,
+      callback = function(event)
+        if vim.fn.isdirectory(event.file) == 1 then
+          entered = true
+        end
+      end,
+    })
+    h.ensure_plugin_loaded()
+    vim.fn.chdir(parent.dir)
+    local tabpage, explorer = open_explorer_on(parent.dir, "tracked.txt")
+    assert.is_true(h.wait_for_diff_ready(5000))
+    local lifecycle = require("codediff.ui.lifecycle")
+    local refresh = require("codediff.ui.refresh")
+    local session = lifecycle.get_session(tabpage)
+    local function preview()
+      return vim.api.nvim_buf_get_lines(session.modified_bufnr, 0, -1, false)
+    end
+    local function select_submodule(group_name)
+      for _, entry in ipairs(require("codediff.ui.explorer").get_all_files(explorer.tree)) do
+        if entry.data.path == name and entry.data.group == group_name then
+          local line = vim.api.nvim_buf_get_lines(explorer.bufnr, entry.node._line - 1, entry.node._line, false)[1]
+          assert.is_truthy(line:find(name .. " (submodule)", 1, true))
+          vim.api.nvim_set_current_win(explorer.winid)
+          vim.api.nvim_win_set_cursor(explorer.winid, { entry.node._line, 0 })
+          assert.is_true(explorer.on_file_select(entry.data))
+          return
+        end
+      end
+      error("missing submodule row")
+    end
+
+    local function toggle_stage()
+      local mapping = vim.fn.maparg("-", "n", false, true)
+      assert.is_function(mapping.callback)
+      mapping.callback()
+    end
+
+    select_submodule("unstaged")
+    assert.same({ name .. " has uncommitted changes" }, preview())
+    assert.is_false(vim.bo[session.modified_bufnr].modifiable)
+    assert.is_true(require("codediff.ui.view").toggle_layout(tabpage))
+    assert.same({ name .. " has uncommitted changes" }, preview())
+
+    vim.api.nvim_set_current_win(explorer.winid)
+    toggle_stage()
+    assert.equals("", parent.command({ "diff", "--cached", "--name-only" }))
+
+    parent.write_file(name .. "/file.txt", { "original" })
+    parent.command({ "-C", name, "checkout", "--detach", updated })
+    parent.write_file(name .. "/file.txt", { "dirty again" })
+    refresh.request(tabpage, { full = true })
+    assert.is_true(vim.wait(5000, function()
+      return preview()[1] == ("Submodule commit: %s → %s"):format(original:sub(1, 7), updated:sub(1, 7))
+    end))
+    assert.equals(name .. " has uncommitted changes", preview()[2])
+    select_submodule("unstaged")
+    toggle_stage()
+    assert.is_true(vim.wait(5000, function()
+      return vim.trim(parent.command({ "rev-parse", ":" .. name })) == updated
+    end))
+    assert.equals("dirty again", parent.read_file(name .. "/file.txt")[1])
+    refresh.request(tabpage, { full = true })
+    assert.is_true(vim.wait(5000, function()
+      for _, entry in ipairs(explorer.data.status_result.staged) do
+        if entry.path == name then
+          return true
+        end
+      end
+    end))
+    select_submodule("staged")
+    assert.equals(1, #preview())
+    toggle_stage()
+    assert.is_true(vim.wait(5000, function()
+      return vim.trim(parent.command({ "rev-parse", ":" .. name })) == original
+    end))
+    assert.is_false(entered)
+  end)
+end)
