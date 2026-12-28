@@ -27,10 +27,11 @@ local function open_explorer_on(dir, focus_file)
 end
 
 describe("explorer file select: added files", function()
-  local repo, saved_cwd
+  local repo, saved_cwd, saved_skip_diff
 
   before_each(function()
     h.ensure_plugin_loaded()
+    saved_skip_diff = require("codediff.config").options.explorer.file_filter.skip_diff
     saved_cwd = vim.fn.getcwd()
     repo = h.create_temp_git_repo()
     repo.write_file("kept.txt", { "k1", "k2" })
@@ -44,6 +45,7 @@ describe("explorer file select: added files", function()
   end)
 
   after_each(function()
+    require("codediff.config").options.explorer.file_filter.skip_diff = saved_skip_diff
     if saved_cwd and vim.fn.isdirectory(saved_cwd) == 1 then
       pcall(vim.cmd, "cd " .. vim.fn.fnameescape(saved_cwd))
     end
@@ -82,6 +84,34 @@ describe("explorer file select: added files", function()
     -- An added file has nothing to compare against, so it is shown one-sided.
     local session = lifecycle.get_session(tabpage)
     assert.is_not_nil(session.single_side, "an added file should render as a single side")
+  end)
+
+  it("keeps skipped files selectable and stageable across layout changes", function()
+    require("codediff.config").options.explorer.file_filter.skip_diff = { "added.*" }
+    local tabpage, explorer = open_explorer_on(repo.dir, "kept.txt")
+    local session = require("codediff.ui.lifecycle").get_session(tabpage)
+    local actions = require("codediff.ui.explorer")
+    local function toggle(group)
+      local entry = actions.get_all_files(explorer.tree)[1]
+      assert.equals("added.txt", entry.data.path)
+      assert.equals(group, entry.data.group)
+      vim.api.nvim_set_current_win(explorer.winid)
+      vim.api.nvim_win_set_cursor(explorer.winid, { entry.node._line, 0 })
+      assert.is_true(explorer.on_file_select(entry.data))
+      assert.same({ "added.txt", "", "Diff disabled by explorer.file_filter.skip_diff" }, vim.api.nvim_buf_get_lines(session.modified_bufnr, 0, -1, false))
+      assert.is_false(vim.bo[session.modified_bufnr].modifiable)
+      actions.toggle_stage_entry(explorer, explorer.tree)
+    end
+
+    toggle("staged")
+    assert.is_true(vim.wait(5000, function()
+      return explorer.data.current_file_group == "unstaged"
+    end))
+    assert.is_true(require("codediff.ui.view").toggle_layout(tabpage))
+    toggle("unstaged")
+    assert.is_true(vim.wait(5000, function()
+      return explorer.data.current_file_group == "staged"
+    end))
   end)
 end)
 

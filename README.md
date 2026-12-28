@@ -197,6 +197,7 @@ Both methods automatically place the library in the plugin root directory.
       flatten_dirs = true,   -- Flatten single-child directory chains in tree view
       file_filter = {
         ignore = { ".git/**", ".jj/**" },  -- Glob patterns to hide (e.g., {"*.lock", "dist/*"})
+        skip_diff = {},  -- Keep matching files visible without opening a diff
       },
       untracked = "all",  -- Untracked scan: "all", "normal" (collapse dirs), or "no" (skip; use for huge work trees like GIT_WORK_TREE=$HOME that hang, #389)
       focus_on_select = false,  -- Jump to modified pane after selecting a file (default: stay in explorer)
@@ -320,6 +321,12 @@ keymaps = { view = { quit = { "q", "<Esc>" } } }
 ```
 
 Set an action to `false` or `{}` to disable it. An explicitly configured mapping takes precedence over another action's default. If two explicitly configured actions use the same key, CodeDiff warns that only one can work.
+
+### Explorer file filters
+
+Use `explorer.file_filter.ignore` to hide files. To keep files available for staging and unstaging without loading their contents into the diff view, set `explorer.file_filter.skip_diff = { "*.pdf", "*.zip" }`. Both options use the same glob patterns.
+
+Selecting a matching file shows a read-only message, including when `auto_open_on_cursor` is enabled. Merge conflicts, history, and direct file comparisons are unaffected.
 
 ### Explorer line statistics
 

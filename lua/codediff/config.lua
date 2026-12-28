@@ -70,6 +70,7 @@ M.defaults = {
     },
     file_filter = {
       ignore = { ".git/**", ".jj/**" }, -- Glob patterns to hide (e.g., {"*.lock", "dist/*"})
+      skip_diff = {}, -- Glob patterns to keep visible without opening a diff (e.g., {"*.pdf", "*.zip"})
     },
     untracked = "all", -- Untracked file scan: "all" (-uall), "normal" (-unormal, collapse dirs), or "no" (-uno, skip; use for huge work trees like GIT_WORK_TREE=$HOME that hang, #389)
     focus_on_select = false, -- Jump to modified pane after selecting a file (default: stay in explorer)
