@@ -301,6 +301,7 @@ Setup entry point:
       flatten_dirs = true,
       file_filter = {
         ignore = { ".git/**", ".jj/**" },
+        skip_diff = {},
       },
       untracked = "all",
       status_right_margin = 1,
@@ -386,6 +387,16 @@ Setup entry point:
     },
   })
 <
+
+EXPLORER FILE FILTERS                         *codediff-explorer-file-filters*
+
+Use `explorer.file_filter.ignore` to hide files. To keep files visible for
+staging and unstaging without opening a diff, use the same glob syntax in
+`explorer.file_filter.skip_diff`, for example `{ "*.pdf", "*.zip" }`.
+
+Selecting a matching file shows a read-only message, including when
+`auto_open_on_cursor` is enabled. Merge conflicts, history, and direct file
+comparisons are unaffected.
 
 EXPLORER LINE STATISTICS                  *codediff-explorer-line-statistics*
 

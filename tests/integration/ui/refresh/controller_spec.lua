@@ -5,7 +5,7 @@ local lifecycle = require("codediff.ui.lifecycle")
 local path = require("codediff.core.path")
 
 describe("session refresh scheduling", function()
-  local old_timer, old_watcher, old_read, old_apply, old_auto
+  local old_timer, old_watcher, old_read, old_apply, old_auto, old_skip_diff
   local timers, handlers, reads, applied, unsubscribed, controller, session, tab, root
   local uv = vim.uv or vim.loop
 
@@ -55,6 +55,7 @@ describe("session refresh scheduling", function()
       return true
     end
     old_auto = require("codediff.config").options.explorer.auto_refresh
+    old_skip_diff = require("codediff.config").options.explorer.file_filter.skip_diff
     require("codediff.config").options.explorer.auto_refresh = true
   end)
 
@@ -64,6 +65,7 @@ describe("session refresh scheduling", function()
     package.loaded["codediff.core.watcher"] = old_watcher
     uv.new_timer = old_timer
     require("codediff.config").options.explorer.auto_refresh = old_auto
+    require("codediff.config").options.explorer.file_filter.skip_diff = old_skip_diff
     lifecycle.cleanup(tab)
     pcall(vim.cmd, "tabclose!")
     vim.fn.delete(root, "rf")
@@ -93,6 +95,24 @@ describe("session refresh scheduling", function()
     timers[1].callback()
     vim.wait(10)
   end
+
+  it("preserves skipped files on redraw without suppressing conflicts or history", function()
+    setup()
+    require("codediff.config").options.explorer.file_filter.skip_diff = { "*.pdf" }
+    local file = { path = "docs/report.pdf", group = "unstaged" }
+    session.panel.data.current_selection = file
+    controller:publish(snapshot.capture(session), true)
+    assert.equals(0, applied)
+
+    file.group = "conflicts"
+    controller:publish(snapshot.capture(session), true)
+    assert.equals(1, applied)
+
+    session.panel.name = "history"
+    file.group = nil
+    controller:publish(snapshot.capture(session), true)
+    assert.equals(2, applied)
+  end)
 
   it("stops fallback after ready and preserves every queued event category", function()
     setup()

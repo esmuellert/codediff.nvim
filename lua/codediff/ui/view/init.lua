@@ -103,6 +103,24 @@ function M.show(tabpage, session_config, jump)
   return true
 end
 
+local function show_placeholder(tabpage, buf)
+  if get_layout(nil, tabpage) == "inline" then
+    require("codediff.ui.view.inline_view").show_welcome(tabpage, buf)
+  else
+    side_by_side.show_welcome(tabpage, buf)
+  end
+end
+
+function M.show_skipped_file(tabpage, path)
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { path, "", "Diff disabled by explorer.file_filter.skip_diff" })
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].readonly = true
+  lifecycle.update_merge(tabpage, false)
+  show_placeholder(tabpage, buf)
+end
+
 function M.show_welcome(tabpage)
   local session = lifecycle.get_session(tabpage)
   local win = session and session.modified_win
@@ -119,12 +137,7 @@ function M.show_welcome(tabpage)
   if session.layout ~= "inline" and original and vim.api.nvim_win_is_valid(original) then
     width, height = width + vim.api.nvim_win_get_width(original) + 1, vim.api.nvim_win_get_height(original)
   end
-  local buf = welcome.create_buffer(width, height)
-  if session.layout == "inline" then
-    require("codediff.ui.view.inline_view").show_welcome(tabpage, buf)
-  else
-    side_by_side.show_welcome(tabpage, buf)
-  end
+  show_placeholder(tabpage, welcome.create_buffer(width, height))
   return true
 end
 

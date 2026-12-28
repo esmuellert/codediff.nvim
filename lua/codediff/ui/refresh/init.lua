@@ -54,6 +54,15 @@ local function notify_panel(panel, changes)
   end
 end
 
+local function should_skip_diff(panel)
+  local file = panel and panel.name == "explorer" and panel.data.current_selection
+  if not file or not file.path or file.group == "conflicts" then
+    return false
+  end
+  local options = require("codediff.config").options.explorer.file_filter or {}
+  return require("codediff.ui.explorer.filter").matches_any_pattern(file.path, options.skip_diff)
+end
+
 function Controller:publish_panel(data)
   local panel = self.session.panel
   local previous = panel.data
@@ -72,7 +81,7 @@ function Controller:publish_panel(data)
   end
   if selection_changed then
     M.select(self.tabpage, data.current_selection, { no_jump = true })
-  elseif data.current_selection then
+  elseif data.current_selection and not should_skip_diff(panel) then
     local comparison = panels.comparison(panel)
     if
       comparison
@@ -89,6 +98,9 @@ end
 -- Publish only actual data changes. Edited Result buffers are never reseeded.
 function Controller:publish(data, redraw)
   local session = self.session
+  if should_skip_diff(session.panel) then
+    return
+  end
   local changed = not inputs.same(self.last, data)
   local result_changed = session.result_bufnr and not vim.deep_equal(self.last and self.last.result, inputs.lines(session.result_bufnr))
   if session.result_bufnr and changed then
@@ -409,8 +421,9 @@ function M.select(tabpage, file, opts)
     require("codediff.ui.view").show_welcome(tabpage)
     return true
   end
-  local comparison = panels.comparison(panel, file)
-  if not comparison then
+  local skip_diff = should_skip_diff(panel)
+  local comparison = not skip_diff and panels.comparison(panel, file)
+  if not comparison and not skip_diff then
     return false
   end
   if panel.name == "explorer" then
@@ -419,6 +432,12 @@ function M.select(tabpage, file, opts)
       modeline = false,
       data = { tabpage = tabpage, path = file.path, status = file.status },
     })
+  end
+  if skip_diff then
+    M.begin(tabpage, {})
+    require("codediff.ui.view").show_skipped_file(tabpage, file.path)
+    M.ready(tabpage)
+    return true
   end
   local same = session.single_side == comparison.single_side
     and session.merge == comparison.conflict
